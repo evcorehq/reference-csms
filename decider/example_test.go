@@ -1,0 +1,29 @@
+package decider_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/evcorehq/reference-csms/decider"
+	"github.com/evcorehq/reference-csms/token"
+)
+
+func ExampleDecider_Authorize() {
+	ctx := context.Background()
+
+	var tokens token.MemoryStore
+
+	_ = tokens.Put(ctx, token.Token{ID: "CARD-1", Status: token.StatusBlocked})
+
+	d := decider.New(&tokens)
+
+	status, err := d.Authorize(ctx, "CARD-1")
+	fmt.Println(status, err)
+
+	_, err = d.Authorize(ctx, "CARD-2")
+	fmt.Println(errors.Is(err, decider.ErrUnknownToken))
+	// Output:
+	// Blocked <nil>
+	// true
+}

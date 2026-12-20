@@ -42,12 +42,51 @@ used alone, by any project.
 
 ## Requirements
 
-- Go 1.26 or later.
+- Go 1.26 or later, to build.
+- PostgreSQL 19 or later, to run.
 
 ## Usage
 
-The program `cmd/reference-csms` and its container image come in the next
-change. Until then this repository holds the tooling only.
+Run the program with its database URL. It runs its migrations at start.
+
+```sh
+go install github.com/evcorehq/reference-csms/cmd/reference-csms@latest
+OCPP_DATABASE_URL=postgres://csms:secret@localhost:5432/csms reference-csms
+```
+
+Or build the container image:
+
+```sh
+docker build -t reference-csms .
+docker run -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms reference-csms
+```
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OCPP_DATABASE_URL` | Yes | The PostgreSQL 19 database. The tables live in the schema `reference_csms`, so the engine's database can hold them |
+| `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
+
+What runs today:
+
+| Part | Package | State |
+| --- | --- | --- |
+| Token table | [`token`](token) | The token type (printable ASCII, case insensitive), the `Store` port and an in-memory store |
+| PostgreSQL store | [`postgres`](postgres) | Migrations (the shape of the core's runner) and the token table, with sqlc |
+| Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table |
+| Decider service | | Comes with the Decider API of `ocppapi` (M1) |
+| Token API | | Comes in M1 |
+| Operator commands | | Come with the Command API of `ocppapi` (M1) |
+
+The Decider in Go:
+
+```go
+var tokens token.MemoryStore
+
+_ = tokens.Put(ctx, token.Token{ID: "CARD-1", Status: token.StatusBlocked})
+
+status, err := decider.New(&tokens).Authorize(ctx, "card-1")
+// status is Blocked: idTag and idToken are case insensitive.
+```
 
 ## Dependencies
 
@@ -56,7 +95,11 @@ modules:
 
 | Module | Why |
 | --- | --- |
-| none yet | |
+| [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx) | The PostgreSQL driver, used only behind `database/sql` (plan "Technical stack") |
+
+[sqlc](https://sqlc.dev) v1.31.1 is a build tool, not a dependency. It
+generates `postgres/gen` from the SQL in `postgres/queries` and
+`postgres/migrations`.
 
 ## Documentation
 

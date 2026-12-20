@@ -87,6 +87,7 @@ linters:
             # protobuf through it, and pgx behind database/sql for the
             # token table ("Technical stack"). Each one is added here by
             # the commit that first imports it.
+            - github.com/jackc/pgx/v5
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax
