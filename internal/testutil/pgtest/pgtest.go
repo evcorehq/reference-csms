@@ -1,78 +1,70 @@
-// Package pgtest gives tests a PostgreSQL database of their own.
+// Package pgtest helps the integration tests that need a database URL
+// rather than a connection, such as the tests of the program, which reads
+// its database from OCPP_DATABASE_URL.
 //
-// The tests that need PostgreSQL carry the postgres build tag. make
-// test-postgres runs them against the server at OCPP_DATABASE_URL; without
-// OCPP_DATABASE_URL they are skipped. Each test gets a new database,
-// dropped when the test ends, so tests can run in parallel on one server.
+// The tests get their database from testdb.Pool of
+// github.com/evcorehq/testkit/testdb: a PostgreSQL 19 database of their
+// own, in a container (docs/testing.md section 5).
 package pgtest
 
 import (
-	"context"
-	"crypto/rand"
 	"database/sql"
+	"errors"
+	"fmt"
+	"net"
 	"net/url"
-	"os"
-	"strings"
+	"strconv"
 	"testing"
 
-	// Registers the "pgx" database/sql driver.
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
-// EnvURL is the environment variable that holds the test server URL.
-const EnvURL = "OCPP_DATABASE_URL"
+// errNotPgx reports a database/sql connection that pgx does not hold.
+var errNotPgx = errors.New("not a pgx connection")
 
-// URL returns the URL of a new, empty database for t, on the server of
-// [EnvURL]. It skips t when [EnvURL] is not set.
-func URL(t *testing.T) string {
-	t.Helper()
+// URL returns the URL of the database that db is connected to, with the
+// user and password of the connection. db must use the pgx driver, as
+// testdb.Pool does.
+func URL(tb testing.TB, db *sql.DB) string {
+	tb.Helper()
 
-	base := os.Getenv(EnvURL)
-	if base == "" {
-		t.Skip(EnvURL + " is not set")
-	}
-
-	admin, err := sql.Open("pgx", base)
+	conn, err := db.Conn(tb.Context())
 	if err != nil {
-		t.Fatalf("open %s: %v", EnvURL, err)
+		tb.Fatalf("pgtest: connect: %v", err)
 	}
 
-	t.Cleanup(func() { _ = admin.Close() })
+	defer func() { _ = conn.Close() }()
 
-	name := "test_" + strings.ToLower(rand.Text())
+	var address string
 
-	_, err = admin.ExecContext(t.Context(), "CREATE DATABASE "+name)
-	if err != nil {
-		t.Fatalf("create database: %v", err)
-	}
+	err = conn.Raw(func(driverConn any) error {
+		pgxConn, ok := driverConn.(*stdlib.Conn)
+		if !ok {
+			return fmt.Errorf("%w: %T", errNotPgx, driverConn)
+		}
 
-	t.Cleanup(func() {
-		_, _ = admin.ExecContext(
-			context.Background(), "DROP DATABASE "+name+" WITH (FORCE)",
-		)
+		config := pgxConn.Conn().Config()
+		address = (&url.URL{
+			Scheme: "postgres",
+			User:   url.UserPassword(config.User, config.Password),
+			Host: net.JoinHostPort(
+				config.Host, strconv.Itoa(int(config.Port)),
+			),
+			Path:        "/" + config.Database,
+			RawQuery:    "sslmode=disable",
+			Opaque:      "",
+			Fragment:    "",
+			RawPath:     "",
+			RawFragment: "",
+			ForceQuery:  false,
+			OmitHost:    false,
+		}).String()
+
+		return nil
 	})
-
-	dbURL, err := url.Parse(base)
 	if err != nil {
-		t.Fatalf("parse %s: %v", EnvURL, err)
+		tb.Fatalf("pgtest: read connection settings: %v", err)
 	}
 
-	dbURL.Path = "/" + name
-
-	return dbURL.String()
-}
-
-// Open returns a connection to a new, empty database for t, closed when t
-// ends. It skips t when [EnvURL] is not set.
-func Open(t *testing.T) *sql.DB {
-	t.Helper()
-
-	conn, err := sql.Open("pgx", URL(t))
-	if err != nil {
-		t.Fatalf("open test database: %v", err)
-	}
-
-	t.Cleanup(func() { _ = conn.Close() })
-
-	return conn
+	return address
 }

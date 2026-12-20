@@ -36,6 +36,11 @@ linters:
     exhaustruct_v5:
       # No type is listed: this repository uses no OCPP primitive library.
       allow-empty-patterns: []
+    gomoddirectives:
+      # go.mod replaces github.com/evcorehq/testkit with the clone beside
+      # this one until testkit is published. Remove this setting with the
+      # replace.
+      replace-local: true
     wsl_v5:
       allow-first-in-block: true
       allow-whole-block: false
@@ -88,6 +93,9 @@ linters:
             # token table ("Technical stack"). Each one is added here by
             # the commit that first imports it.
             - github.com/jackc/pgx/v5
+            # testdb for the integration tests: PostgreSQL 19 in
+            # Testcontainers (ADR 0001, docs/testing.md section 5).
+            - github.com/evcorehq/testkit
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

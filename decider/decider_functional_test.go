@@ -1,3 +1,5 @@
+//go:build !unit && !integration
+
 package decider_test
 
 import (
