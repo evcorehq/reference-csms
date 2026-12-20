@@ -8,6 +8,22 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- Add the token table: `token.ID`, `token.Status` (Accepted, Blocked,
+  Expired, Invalid), `token.Token`, the `token.Store` port and
+  `token.MemoryStore`. IDs are printable ASCII and case insensitive, as
+  idTag and idToken are.
+- Add `decider.Decider`, which answers the authorization of an idTag or
+  idToken from the token table, and `decider.ErrUnknownToken`.
+- Add the PostgreSQL 19 store in the schema `reference_csms`:
+  `postgres.Migrate` (with `ErrInvalidMigration`, `ErrUnknownVersion` and
+  `ErrChangedMigration`) and `postgres.TokenStore`, with the SQL in
+  `postgres/queries` and `postgres/migrations` and the Go code that sqlc
+  writes in `postgres/gen`.
+- Add the program `cmd/reference-csms` (settings `OCPP_DATABASE_URL` and
+  `OCPP_LOG_LEVEL`) and its Dockerfile.
+
 ### Build System
 
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
