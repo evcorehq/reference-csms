@@ -34,9 +34,7 @@ linters:
     - gomodguard_v2
   settings:
     exhaustruct_v5:
-      # TEMPLATE: list here the value types of the primitive libraries whose
-      # zero value is a test input on purpose, for example
-      # '^github\.com/evcorehq/ocpp16types\.(Integer|DateTime)$'.
+      # No type is listed: this repository uses no OCPP primitive library.
       allow-empty-patterns: []
     wsl_v5:
       allow-first-in-block: true
@@ -84,14 +82,11 @@ linters:
           allow:
             - $gostd
             - github.com/evcorehq/reference-csms
-            # TEMPLATE: add the evcorehq pieces and the outside modules this
-            # repository may import, for example:
-            # - github.com/evcorehq/ocppcore
-            # - github.com/evcorehq/ocpp16types
-            # - github.com/coder/websocket
-            # - google.golang.org/grpc
-            # - google.golang.org/protobuf
-            # - github.com/jackc/pgx/v5
+            # The plan ("Repositories and modules") lets the reference CSMS
+            # import only github.com/evcorehq/ocppapi, with gRPC and
+            # protobuf through it, and pgx behind database/sql for the
+            # token table ("Technical stack"). Each one is added here by
+            # the commit that first imports it.
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax
