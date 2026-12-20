@@ -43,3 +43,4 @@ with the section names of Conventional Changelog. The project follows
   to 70% coverage (`cmd/*` 50%). New `make` targets: `check`, `test-unit`,
   `test-functional`, `test-integration`, `test-coverage-html`,
   `lint-levels`; `make test-all` is gone.
+  ([#6](https://github.com/evcorehq/reference-csms/pull/6))
