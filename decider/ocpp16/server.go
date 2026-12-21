@@ -45,6 +45,12 @@ func NewServer(dec *decider.Decider) *Server {
 }
 
 // BootNotification accepts the Charge Point with [HeartbeatInterval].
+//
+// The engine calls the Decider only for a Charge Point it admitted by its
+// identity, so the Server keeps no station table of its own. In M1 the
+// engine admits every identity that connects, so every Charge Point is
+// Accepted; "known stations only" holds once the engine refuses unknown
+// identities through its Administration API.
 func (*Server) BootNotification(
 	context.Context,
 	*apidecider.BootNotificationRequest,

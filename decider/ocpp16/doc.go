@@ -7,7 +7,9 @@
 //   - BootNotification: Accepted, with a heartbeat interval of
 //     [HeartbeatInterval]. The engine calls the Decider only for a Charge
 //     Point it already admitted by its identity (ADR 0016 in
-//     evcorehq/ocpp), so every Charge Point that boots is a known one.
+//     evcorehq/ocpp), so the Server keeps no station table. While the
+//     engine admits every identity that connects, every Charge Point is
+//     Accepted.
 //   - Authorize, StartTransaction and StopTransaction: idTagInfo with the
 //     status of the idTag in the token table. An idTag the table does not
 //     hold is Invalid: OCPP 1.6 has no status Unknown (section 7.2).
