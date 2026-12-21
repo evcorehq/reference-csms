@@ -27,6 +27,14 @@ with the section names of Conventional Changelog. The project follows
   and `DELETE` on `/tokens/{id}`, in JSON. The program serves it on the
   new setting `OCPP_TOKEN_API_LISTEN_ADDRESS` (default `:8081`). An operator, or
   a test rig, provisions the tokens through it before a driver charges.
+- Add the OCPP 1.6 Decider service, package `decider/ocpp16`: `Server`
+  implements the DeciderService of `ocppapi`. BootNotification is Accepted
+  with `HeartbeatInterval` (60 s); Authorize, StartTransaction and
+  StopTransaction answer the idTagInfo of the idTag from the token table
+  (Invalid when the table has no such token); DataTransfer answers
+  UnknownVendorId. A failing token table answers the gRPC code
+  Unavailable, so the engine sends its fallback. The program serves it over
+  gRPC on the new setting `OCPP_DECIDER_LISTEN_ADDRESS` (default `:8082`).
 
 ### Build System
 

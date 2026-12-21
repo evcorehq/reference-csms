@@ -15,6 +15,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/reference-csms /reference-csms
 USER nonroot:nonroot
-# The token API (OCPP_TOKEN_API_LISTEN_ADDRESS).
-EXPOSE 8081
+# The token API (OCPP_TOKEN_API_LISTEN_ADDRESS) and the Decider service
+# (OCPP_DECIDER_LISTEN_ADDRESS).
+EXPOSE 8081 8082
 ENTRYPOINT ["/reference-csms"]

@@ -13,8 +13,12 @@ import (
 	"testing"
 	"time"
 
+	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
+	"github.com/evcorehq/ocppapi/ocpp16/types"
 	"github.com/evcorehq/reference-csms/internal/testutil/pgtest"
 	"github.com/evcorehq/testkit/testdb"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 // startTimeout bounds the wait for the program to start.
@@ -61,13 +65,15 @@ func (w *startWriter) String() string {
 }
 
 // The program migrates a real PostgreSQL 19 database, starts, serves the
-// token API on the token table, and stops when its context ends.
+// token API and the Decider on the token table, and stops when its context
+// ends.
 func TestRun(t *testing.T) {
 	t.Parallel()
 
 	getenv := getenvOf(map[string]string{
 		envDatabaseURL:           pgtest.URL(t, testdb.Pool(t)),
 		envTokenAPIListenAddress: "127.0.0.1:0",
+		envDeciderListenAddress:  "127.0.0.1:0",
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -91,7 +97,8 @@ func TestRun(t *testing.T) {
 		t.Fatalf("not started after %v; logs %q", startTimeout, logs)
 	}
 
-	checkTokenAPI(t, apiAddress(t, logs.String()))
+	checkTokenAPI(t, address(t, logs.String(), apiLine))
+	checkDecider(t, address(t, logs.String(), deciderLine))
 
 	cancel()
 
@@ -105,22 +112,52 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// apiGroup is the group of apiLine that holds the address.
-const apiGroup = 1
+// addressGroup is the group of apiLine and deciderLine that holds the
+// address.
+const addressGroup = 1
 
-// apiLine finds the address of the token API in the start log line.
-var apiLine = regexp.MustCompile(`api=(\S+)`)
+// apiLine and deciderLine find the addresses of the token API and of the
+// Decider in the start log line.
+var (
+	apiLine     = regexp.MustCompile(`api=(\S+)`)
+	deciderLine = regexp.MustCompile(`decider=(\S+)`)
+)
 
-// apiAddress returns the address the token API listens on, from logs.
-func apiAddress(t *testing.T, logs string) string {
+// address returns the address that line finds in logs.
+func address(t *testing.T, logs string, line *regexp.Regexp) string {
 	t.Helper()
 
-	found := apiLine.FindStringSubmatch(logs)
+	found := line.FindStringSubmatch(logs)
 	if found == nil {
-		t.Fatalf("no API address in the logs %q", logs)
+		t.Fatalf("no %s in the logs %q", line, logs)
 	}
 
-	return found[apiGroup]
+	return found[addressGroup]
+}
+
+// checkDecider asks the Decider at address to authorize the token that
+// checkTokenAPI stored, so the Decider reads the PostgreSQL token table.
+func checkDecider(t *testing.T, address string) {
+	t.Helper()
+
+	conn, err := grpc.NewClient(
+		address, grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	answer, err := apidecider.NewDeciderServiceClient(conn).Authorize(
+		t.Context(),
+		&apidecider.AuthorizeRequest{StationId: "CP001", IdTag: "card-1"},
+	)
+
+	blocked := types.AuthorizationStatus_AUTHORIZATION_STATUS_BLOCKED
+	if err != nil || answer.GetIdTagInfo().GetStatus() != blocked {
+		t.Fatalf("Authorize(card-1) = %v, %v; want Blocked", answer, err)
+	}
 }
 
 // checkTokenAPI stores a token through the token API at address and reads

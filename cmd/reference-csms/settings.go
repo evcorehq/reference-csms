@@ -12,6 +12,7 @@ const (
 	// A name, not a secret: gosec G101 reads "TOKEN" as a credential.
 	//nolint:gosec // see above
 	envTokenAPIListenAddress = "OCPP_TOKEN_API_LISTEN_ADDRESS"
+	envDeciderListenAddress  = "OCPP_DECIDER_LISTEN_ADDRESS"
 	envLogLevel              = "OCPP_LOG_LEVEL"
 )
 
@@ -19,6 +20,11 @@ const (
 // OCPP_TOKEN_API_LISTEN_ADDRESS is not set. The engine's API listens on :8080
 // and its gateway on :9000, so the three programs can run on one host.
 const defaultTokenAPIListenAddress = ":8081"
+
+// defaultDeciderListenAddress is the address of the Decider service when
+// OCPP_DECIDER_LISTEN_ADDRESS is not set. The engine reaches it through its
+// own setting OCPP_DECIDER_ADDRESS.
+const defaultDeciderListenAddress = ":8082"
 
 // errMissingDatabaseURL is returned when OCPP_DATABASE_URL is not set.
 var errMissingDatabaseURL = errors.New(envDatabaseURL + " is required")
@@ -30,6 +36,8 @@ type settings struct {
 	DatabaseURL string
 	// TokenAPIListenAddress is OCPP_TOKEN_API_LISTEN_ADDRESS.
 	TokenAPIListenAddress string
+	// DeciderListenAddress is OCPP_DECIDER_LISTEN_ADDRESS.
+	DeciderListenAddress string
 	// LogLevel is OCPP_LOG_LEVEL.
 	LogLevel slog.Level
 }
@@ -39,11 +47,16 @@ func readSettings(getenv func(string) string) (settings, error) {
 	read := settings{
 		DatabaseURL:           getenv(envDatabaseURL),
 		TokenAPIListenAddress: getenv(envTokenAPIListenAddress),
+		DeciderListenAddress:  getenv(envDeciderListenAddress),
 		LogLevel:              slog.LevelInfo,
 	}
 
 	if read.TokenAPIListenAddress == "" {
 		read.TokenAPIListenAddress = defaultTokenAPIListenAddress
+	}
+
+	if read.DeciderListenAddress == "" {
+		read.DeciderListenAddress = defaultDeciderListenAddress
 	}
 
 	if read.DatabaseURL == "" {

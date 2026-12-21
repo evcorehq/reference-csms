@@ -5,16 +5,29 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"strings"
 	"testing"
+
+	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
+	"github.com/evcorehq/ocppapi/ocpp16/types"
+	"github.com/evcorehq/reference-csms/decider"
+	"github.com/evcorehq/reference-csms/token"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
-// listen returns a listener on a free loopback port.
-func listen(t *testing.T) net.Listener {
+var errStop = errors.New("stop failed")
+
+// oneServeResult is the buffer of the channel of serve's result.
+const oneServeResult = 1
+
+// loopback returns a listener on a free loopback port.
+func loopback(t *testing.T) net.Listener {
 	t.Helper()
 
 	listener, err := new(net.ListenConfig).Listen(
@@ -27,27 +40,39 @@ func listen(t *testing.T) net.Listener {
 	return listener
 }
 
-// serve answers requests until its context ends, then stops cleanly.
-func TestServeStopsOnCancel(t *testing.T) {
-	t.Parallel()
+// authorize sends Authorize.req for idTag to the Decider at address.
+func authorize(
+	t *testing.T,
+	address, idTag string,
+) types.AuthorizationStatus {
+	t.Helper()
 
-	ctx, cancel := context.WithCancel(t.Context())
+	conn, err := grpc.NewClient(
+		address, grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	var logs bytes.Buffer
+	defer func() { _ = conn.Close() }()
 
-	logger := slog.New(slog.NewTextHandler(&logs, nil))
-	listener := listen(t)
-	reached := make(chan struct{})
-	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		close(reached)
-		cancel()
-	})
-	done := make(chan error, oneError)
+	answer, err := apidecider.NewDeciderServiceClient(conn).Authorize(
+		t.Context(),
+		&apidecider.AuthorizeRequest{StationId: "CP001", IdTag: idTag},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	go func() { done <- serve(ctx, logger, listener, handler) }()
+	return answer.GetIdTagInfo().GetStatus()
+}
+
+// get sends GET to url and returns the status code.
+func get(t *testing.T, url string) int {
+	t.Helper()
 
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodGet, "http://"+listener.Addr().String(), nil,
+		t.Context(), http.MethodGet, url, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -61,15 +86,57 @@ func TestServeStopsOnCancel(t *testing.T) {
 	_, _ = io.Copy(io.Discard, response.Body)
 	_ = response.Body.Close()
 
-	<-reached
+	return response.StatusCode
+}
 
-	err = <-done
+// serve runs the token API and the Decider service, both reach the same
+// token table, and both stop cleanly when the context ends.
+func TestServeStopsOnCancel(t *testing.T) {
+	t.Parallel()
+
+	var tokens token.MemoryStore
+
+	_ = tokens.Put(
+		t.Context(), token.Token{ID: "CARD-1", Status: token.StatusBlocked},
+	)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	apiListener, deciderListener := loopback(t), loopback(t)
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	done := make(chan error, oneServeResult)
+
+	go func() {
+		done <- serve(ctx, logger,
+			httpService(ctx, "api", apiListener, http.NotFoundHandler()),
+			deciderService(deciderListener, decider.New(&tokens)),
+		)
+	}()
+
+	code := get(t, "http://"+apiListener.Addr().String())
+	if code != http.StatusNotFound {
+		t.Errorf("GET / = %d; want 404", code)
+	}
+
+	got := authorize(t, deciderListener.Addr().String(), "card-1")
+	if got != types.AuthorizationStatus_AUTHORIZATION_STATUS_BLOCKED {
+		t.Errorf("Authorize(card-1) = %v; want Blocked", got)
+	}
+
+	cancel()
+
+	err := <-done
 	if err != nil {
 		t.Fatalf("serve error = %v", err)
 	}
 
 	wants := []string{
-		"reference CSMS started", "api=127.0.0.1:", "reference CSMS stopped",
+		"reference CSMS started", "api=127.0.0.1:", "decider=127.0.0.1:",
+		"reference CSMS stopped",
 	}
 
 	for _, want := range wants {
@@ -79,17 +146,37 @@ func TestServeStopsOnCancel(t *testing.T) {
 	}
 }
 
-// serve returns the error of a listener it cannot accept on.
-func TestServeClosedListener(t *testing.T) {
+// serve returns the error of a service that cannot serve, and of one that
+// cannot stop, and stops the others.
+func TestServeFails(t *testing.T) {
 	t.Parallel()
 
-	listener := listen(t)
-	_ = listener.Close()
+	closed := loopback(t)
+	_ = closed.Close()
 
 	logger := slog.New(slog.DiscardHandler)
+	stopped := make(chan struct{})
+	broken := service{
+		serve: func(net.Listener) error {
+			<-stopped
 
-	err := serve(t.Context(), logger, listener, http.NotFoundHandler())
-	if err == nil {
-		t.Fatal("serve on a closed listener: error = nil")
+			return nil
+		},
+		stop: func(context.Context) error {
+			close(stopped)
+
+			return errStop
+		},
+		listener: loopback(t),
+		name:     "broken",
+	}
+
+	err := serve(t.Context(), logger,
+		httpService(t.Context(), "api", closed, http.NotFoundHandler()),
+		broken,
+	)
+	if err == nil || !errors.Is(err, errStop) ||
+		!strings.Contains(err.Error(), "api: ") {
+		t.Fatalf("serve error = %v; want the api and the stop errors", err)
 	}
 }
