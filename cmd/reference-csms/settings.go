@@ -8,8 +8,10 @@ import (
 
 // The names of the environment variables that hold the settings.
 const (
-	envDatabaseURL           = "OCPP_DATABASE_URL"
-	envTokenAPIListenAddress = "OCPP_TOKEN_API_LISTEN_ADDRESS" //nolint:gosec // a name, not a secret
+	envDatabaseURL = "OCPP_DATABASE_URL"
+	// A name, not a secret: gosec G101 reads "TOKEN" as a credential.
+	//nolint:gosec // see above
+	envTokenAPIListenAddress = "OCPP_TOKEN_API_LISTEN_ADDRESS"
 	envLogLevel              = "OCPP_LOG_LEVEL"
 )
 
