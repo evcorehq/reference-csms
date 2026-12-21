@@ -234,6 +234,10 @@ CI runs the same commands. Run `make check` before pushing.
     Decider service start, both read one token table, stop when the
     context ends, and every error of a service that cannot serve or stop
     comes back.
+  - `commandapi/commandapi_functional_test.go`: the operator commands on
+    a fake Command API client: the spec payload in and out (enumerations,
+    decimals, lists, a required false), each refused request with nothing
+    sent, and each gRPC error code as its HTTP code.
   - `decider/ocpp16/server_functional_test.go`: the OCPP 1.6 Decider on
     the in-memory store: idTagInfo of Authorize, StartTransaction and
     StopTransaction for each status and an unknown idTag (sections 7.2,
@@ -254,7 +258,8 @@ CI runs the same commands. Run `make check` before pushing.
   - `cmd/reference-csms/main_postgres_integration_test.go`: the program
     migrates a real database, starts, stores and reads a token through
     the token API, authorizes it through the Decider service over gRPC,
-    and stops on cancel.
+    gets 503 for an operator command while no engine answers, and stops
+    on cancel.
 - `testmain_test.go` in `postgres` and `cmd/reference-csms` builds the
   template with `postgres.Migrate`, the function the program runs on start.
   The migration tests that need an empty database drop the schema
@@ -266,7 +271,8 @@ CI runs the same commands. Run `make check` before pushing.
 - Obligations registry: empty. No invariant here is serialized yet, and
   no listing grows without bound yet.
 - Fuzz targets: `token.FuzzNewID`, because the token API passes it the id
-  of each request path.
+  of each request path, and `commandapi.FuzzReadReq`, because the operator
+  commands pass it every request body.
 - Benchmarks: none. No named hot path lives here yet.
 - Race tests: `token.TestMemoryStoreConcurrent` (the in-memory store).
 - Exceptions: `main` of `cmd/reference-csms` (signal handling and exit)

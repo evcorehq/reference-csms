@@ -35,6 +35,13 @@ with the section names of Conventional Changelog. The project follows
   UnknownVendorId. A failing token table answers the gRPC code
   Unavailable, so the engine sends its fallback. The program serves it over
   gRPC on the new setting `OCPP_DECIDER_LISTEN_ADDRESS` (default `:8082`).
+- Add the operator commands, package `commandapi`:
+  `POST /stations/{id}/commands/{action}` takes the spec's `.req` payload
+  of one of the nine Core operations the Central System sends, sends it
+  through the engine's OCPP 1.6 Command API, and answers the station's
+  `.conf` payload. The program serves it beside the token API and reaches
+  the engine on the new setting `OCPP_ENGINE_API_ADDRESS` (default
+  `localhost:8080`).
 
 ### Documentation
 

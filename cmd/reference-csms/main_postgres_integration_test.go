@@ -74,6 +74,9 @@ func TestRun(t *testing.T) {
 		envDatabaseURL:           pgtest.URL(t, testdb.Pool(t)),
 		envTokenAPIListenAddress: "127.0.0.1:0",
 		envDeciderListenAddress:  "127.0.0.1:0",
+		// Port 1 on the loopback address refuses the connection: no
+		// engine runs here.
+		envEngineAPIAddress: "127.0.0.1:1",
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -99,6 +102,7 @@ func TestRun(t *testing.T) {
 
 	checkTokenAPI(t, address(t, logs.String(), apiLine))
 	checkDecider(t, address(t, logs.String(), deciderLine))
+	checkCommandNoEngine(t, address(t, logs.String(), apiLine))
 
 	cancel()
 
@@ -111,6 +115,9 @@ func TestRun(t *testing.T) {
 		t.Errorf("logs = %q, want %q", logs.String(), stopped)
 	}
 }
+
+// httpScheme starts the URL of the HTTP API.
+const httpScheme = "http://"
 
 // addressGroup is the group of apiLine and deciderLine that holds the
 // address.
@@ -165,7 +172,7 @@ func checkDecider(t *testing.T, address string) {
 func checkTokenAPI(t *testing.T, address string) {
 	t.Helper()
 
-	url := "http://" + address + "/tokens/CARD-1"
+	url := httpScheme + address + "/tokens/CARD-1"
 
 	put, err := http.NewRequestWithContext(
 		t.Context(), http.MethodPut, url,
@@ -181,7 +188,7 @@ func checkTokenAPI(t *testing.T, address string) {
 	}
 
 	get, err := http.NewRequestWithContext(
-		t.Context(), http.MethodGet, "http://"+address+"/tokens/card-1", nil,
+		t.Context(), http.MethodGet, httpScheme+address+"/tokens/card-1", nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -190,6 +197,33 @@ func checkTokenAPI(t *testing.T, address string) {
 	answer = send(t, get)
 	if answer != `{"id":"CARD-1","status":"Blocked"}`+"\n" {
 		t.Fatalf("GET %s = %q", url, answer)
+	}
+}
+
+// checkCommandNoEngine sends an operator command through the HTTP API at
+// address while no engine answers: it must get 503, nothing sent.
+func checkCommandNoEngine(t *testing.T, address string) {
+	t.Helper()
+
+	url := httpScheme + address + "/stations/CP001/commands/Reset"
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodPost, url, strings.NewReader(`{"type":"Soft"}`),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = response.Body.Close()
+
+	if response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("POST %s with no engine = %d; want 503",
+			url, response.StatusCode)
 	}
 }
 

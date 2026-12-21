@@ -13,6 +13,7 @@ const (
 	//nolint:gosec // see above
 	envTokenAPIListenAddress = "OCPP_TOKEN_API_LISTEN_ADDRESS"
 	envDeciderListenAddress  = "OCPP_DECIDER_LISTEN_ADDRESS"
+	envEngineAPIAddress      = "OCPP_ENGINE_API_ADDRESS"
 	envLogLevel              = "OCPP_LOG_LEVEL"
 )
 
@@ -26,6 +27,10 @@ const defaultTokenAPIListenAddress = ":8081"
 // own setting OCPP_DECIDER_ADDRESS.
 const defaultDeciderListenAddress = ":8082"
 
+// defaultEngineAPIAddress is the engine's API when OCPP_ENGINE_API_ADDRESS
+// is not set: the engine's own default port, :8080, on this host.
+const defaultEngineAPIAddress = "localhost:8080"
+
 // errMissingDatabaseURL is returned when OCPP_DATABASE_URL is not set.
 var errMissingDatabaseURL = errors.New(envDatabaseURL + " is required")
 
@@ -38,6 +43,8 @@ type settings struct {
 	TokenAPIListenAddress string
 	// DeciderListenAddress is OCPP_DECIDER_LISTEN_ADDRESS.
 	DeciderListenAddress string
+	// EngineAPIAddress is OCPP_ENGINE_API_ADDRESS.
+	EngineAPIAddress string
 	// LogLevel is OCPP_LOG_LEVEL.
 	LogLevel slog.Level
 }
@@ -48,6 +55,7 @@ func readSettings(getenv func(string) string) (settings, error) {
 		DatabaseURL:           getenv(envDatabaseURL),
 		TokenAPIListenAddress: getenv(envTokenAPIListenAddress),
 		DeciderListenAddress:  getenv(envDeciderListenAddress),
+		EngineAPIAddress:      getenv(envEngineAPIAddress),
 		LogLevel:              slog.LevelInfo,
 	}
 
@@ -57,6 +65,10 @@ func readSettings(getenv func(string) string) (settings, error) {
 
 	if read.DeciderListenAddress == "" {
 		read.DeciderListenAddress = defaultDeciderListenAddress
+	}
+
+	if read.EngineAPIAddress == "" {
+		read.EngineAPIAddress = defaultEngineAPIAddress
 	}
 
 	if read.DatabaseURL == "" {
