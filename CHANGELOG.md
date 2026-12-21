@@ -25,8 +25,9 @@ with the section names of Conventional Changelog. The project follows
   `OCPP_LOG_LEVEL`) and its Dockerfile.
 - Add the token API, package `tokenapi`: `GET /tokens`, and `GET`, `PUT`
   and `DELETE` on `/tokens/{id}`, in JSON. The program serves it on the
-  new setting `OCPP_TOKEN_API_LISTEN_ADDRESS` (default `:8081`). An operator, or
-  a test rig, provisions the tokens through it before a driver charges.
+  new setting `OCPP_OPERATOR_API_LISTEN_ADDRESS` (default `:8081`). An
+  operator, or a test rig, provisions the tokens through it before a driver
+  charges.
 - Add the OCPP 1.6 Decider service, package `decider/ocpp16`: `Server`
   implements the DeciderService of `ocppapi`. BootNotification is Accepted
   with `HeartbeatInterval` (60 s); Authorize, StartTransaction and
@@ -39,7 +40,8 @@ with the section names of Conventional Changelog. The project follows
   `POST /stations/{id}/commands/{action}` takes the spec's `.req` payload
   of one of the nine Core operations the Central System sends, sends it
   through the engine's OCPP 1.6 Command API, and answers the station's
-  `.conf` payload. The program serves it beside the token API and reaches
+  `.conf` payload. The program serves it beside the token API, on one
+  operator API (`OCPP_OPERATOR_API_LISTEN_ADDRESS`), and reaches
   the engine on the new setting `OCPP_ENGINE_API_ADDRESS` (default
   `localhost:8080`).
 

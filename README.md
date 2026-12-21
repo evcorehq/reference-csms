@@ -64,7 +64,7 @@ docker run -p 8081:8081 -p 8082:8082 -e OCPP_DATABASE_URL=postgres://csms:secret
 | Setting | Required | Purpose |
 | --- | --- | --- |
 | `OCPP_DATABASE_URL` | Yes | The PostgreSQL 19 database. The tables live in the schema `reference_csms`, so the engine's database can hold them |
-| `OCPP_TOKEN_API_LISTEN_ADDRESS` | No | Where the HTTP API listens (the token API and the operator commands), as `host:port`. Default `:8081`: the engine's API takes `:8080` and its gateway `:9000`, so the three programs can run on one host |
+| `OCPP_OPERATOR_API_LISTEN_ADDRESS` | No | Where the HTTP API listens (the token API and the operator commands), as `host:port`. Default `:8081`: the engine's API takes `:8080` and its gateway `:9000`, so the three programs can run on one host |
 | `OCPP_ENGINE_API_ADDRESS` | No | The engine's API (gRPC, no TLS), where the operator commands go, as `host:port`. Default `localhost:8080`, the engine's own default |
 | `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the OCPP 1.6 Decider service listens (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |

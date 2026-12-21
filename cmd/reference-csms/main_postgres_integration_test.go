@@ -71,9 +71,9 @@ func TestRun(t *testing.T) {
 	t.Parallel()
 
 	getenv := getenvOf(map[string]string{
-		envDatabaseURL:           pgtest.URL(t, testdb.Pool(t)),
-		envTokenAPIListenAddress: "127.0.0.1:0",
-		envDeciderListenAddress:  "127.0.0.1:0",
+		envDatabaseURL:              pgtest.URL(t, testdb.Pool(t)),
+		envOperatorAPIListenAddress: "127.0.0.1:0",
+		envDeciderListenAddress:     "127.0.0.1:0",
 		// Port 1 on the loopback address refuses the connection: no
 		// engine runs here.
 		envEngineAPIAddress: "127.0.0.1:1",

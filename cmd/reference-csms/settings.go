@@ -8,19 +8,18 @@ import (
 
 // The names of the environment variables that hold the settings.
 const (
-	envDatabaseURL = "OCPP_DATABASE_URL"
-	// A name, not a secret: gosec G101 reads "TOKEN" as a credential.
-	//nolint:gosec // see above
-	envTokenAPIListenAddress = "OCPP_TOKEN_API_LISTEN_ADDRESS"
-	envDeciderListenAddress  = "OCPP_DECIDER_LISTEN_ADDRESS"
-	envEngineAPIAddress      = "OCPP_ENGINE_API_ADDRESS"
-	envLogLevel              = "OCPP_LOG_LEVEL"
+	envDatabaseURL              = "OCPP_DATABASE_URL"
+	envOperatorAPIListenAddress = "OCPP_OPERATOR_API_LISTEN_ADDRESS"
+	envDeciderListenAddress     = "OCPP_DECIDER_LISTEN_ADDRESS"
+	envEngineAPIAddress         = "OCPP_ENGINE_API_ADDRESS"
+	envLogLevel                 = "OCPP_LOG_LEVEL"
 )
 
-// defaultTokenAPIListenAddress is the address of the token API when
-// OCPP_TOKEN_API_LISTEN_ADDRESS is not set. The engine's API listens on :8080
-// and its gateway on :9000, so the three programs can run on one host.
-const defaultTokenAPIListenAddress = ":8081"
+// defaultOperatorAPIListenAddress is the address of the operator API (the
+// token API and the operator commands) when OCPP_OPERATOR_API_LISTEN_ADDRESS
+// is not set. The engine's API listens on :8080 and its gateway on :9000,
+// so the three programs can run on one host.
+const defaultOperatorAPIListenAddress = ":8081"
 
 // defaultDeciderListenAddress is the address of the Decider service when
 // OCPP_DECIDER_LISTEN_ADDRESS is not set. The engine reaches it through its
@@ -39,8 +38,8 @@ var errMissingDatabaseURL = errors.New(envDatabaseURL + " is required")
 type settings struct {
 	// DatabaseURL is OCPP_DATABASE_URL.
 	DatabaseURL string
-	// TokenAPIListenAddress is OCPP_TOKEN_API_LISTEN_ADDRESS.
-	TokenAPIListenAddress string
+	// OperatorAPIListenAddress is OCPP_OPERATOR_API_LISTEN_ADDRESS.
+	OperatorAPIListenAddress string
 	// DeciderListenAddress is OCPP_DECIDER_LISTEN_ADDRESS.
 	DeciderListenAddress string
 	// EngineAPIAddress is OCPP_ENGINE_API_ADDRESS.
@@ -52,15 +51,15 @@ type settings struct {
 // readSettings reads the settings through getenv.
 func readSettings(getenv func(string) string) (settings, error) {
 	read := settings{
-		DatabaseURL:           getenv(envDatabaseURL),
-		TokenAPIListenAddress: getenv(envTokenAPIListenAddress),
-		DeciderListenAddress:  getenv(envDeciderListenAddress),
-		EngineAPIAddress:      getenv(envEngineAPIAddress),
-		LogLevel:              slog.LevelInfo,
+		DatabaseURL:              getenv(envDatabaseURL),
+		OperatorAPIListenAddress: getenv(envOperatorAPIListenAddress),
+		DeciderListenAddress:     getenv(envDeciderListenAddress),
+		EngineAPIAddress:         getenv(envEngineAPIAddress),
+		LogLevel:                 slog.LevelInfo,
 	}
 
-	if read.TokenAPIListenAddress == "" {
-		read.TokenAPIListenAddress = defaultTokenAPIListenAddress
+	if read.OperatorAPIListenAddress == "" {
+		read.OperatorAPIListenAddress = defaultOperatorAPIListenAddress
 	}
 
 	if read.DeciderListenAddress == "" {

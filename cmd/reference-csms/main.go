@@ -9,7 +9,7 @@
 //	                   reference CSMS keeps its tables in the schema
 //	                   reference_csms, so it can share a database with the
 //	                   engine.
-//	OCPP_TOKEN_API_LISTEN_ADDRESS
+//	OCPP_OPERATOR_API_LISTEN_ADDRESS
 //	                   Optional. Where the HTTP API listens, as host:port:
 //	                   the token API and the operator commands. The default
 //	                   is :8081.
@@ -152,7 +152,7 @@ func listen(
 	config := new(net.ListenConfig)
 
 	apiListener, err := config.Listen(
-		ctx, "tcp", settings.TokenAPIListenAddress,
+		ctx, "tcp", settings.OperatorAPIListenAddress,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("token API: %w", err)

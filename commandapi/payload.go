@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -16,11 +15,18 @@ import (
 // names, so a spec payload is almost a protojson document. Two things
 // differ, and this file converts them:
 //
-//   - Enumerations. The spec writes "Hard" or "Energy.Active.Import.Register";
-//     the proto enum value is RESET_TYPE_HARD or
-//     MEASURAND_ENERGY_ACTIVE_IMPORT_REGISTER.
+//   - Enumerations. The spec writes "Hard" or "UnlockFailed"; the proto enum
+//     value is RESET_TYPE_HARD or UNLOCK_STATUS_UNLOCK_FAILED. The spec's
+//     form is the words of the proto name after its prefix, each with an
+//     upper case first letter. That holds for every enumeration of the
+//     nine Core operations; a dotted value such as
+//     Energy.Active.Import.Register would need a table.
 //   - Decimals. The spec writes a decimal as a JSON number; the Command API
 //     keeps it as a string, so no digit is lost.
+
+// errUnsetEnum reports a .conf with an enumeration field at its proto zero
+// value, which is no spec value.
+var errUnsetEnum = errors.New("enumeration field not set")
 
 // errTrailingData reports a body with more than one JSON value.
 var errTrailingData = errors.New("body: data after the JSON object")
@@ -48,9 +54,6 @@ const (
 	// value name, which is ASCII.
 	firstLetter = 1
 )
-
-// dropRune tells strings.Map to drop a character.
-const dropRune = -1
 
 // stringValue returns text as a protoreflect value.
 func stringValue(text string) protoreflect.Value {
@@ -101,6 +104,11 @@ func readReq(body []byte, message proto.Message) error {
 
 // writeConf encodes message, a .conf, as the spec writes its payload.
 func writeConf(message proto.Message) ([]byte, error) {
+	err := checkEnums(message.ProtoReflect())
+	if err != nil {
+		return nil, err
+	}
+
 	encoded, err := marshal.Marshal(message)
 	if err != nil {
 		return nil, fmt.Errorf("encode %s: %w",
@@ -226,17 +234,13 @@ func each(value any, convert func(any) any) any {
 
 // enumName returns the proto name of the value of enum that the spec
 // writes as text, or text itself when enum has no such value, so protojson
-// refuses it. The match ignores case and every character that is not a
-// letter or a digit: "Energy.Active.Import.Register" is
-// MEASURAND_ENERGY_ACTIVE_IMPORT_REGISTER. The first value, the proto
-// zero value, is no spec value and never matches.
+// refuses it. The match is exact, as the spec's enumerations are: "Soft"
+// is RESET_TYPE_SOFT, and "soft" matches nothing. The first value, the
+// proto zero value, is no spec value and never matches.
 func enumName(enum protoreflect.EnumDescriptor, text string) string {
-	prefix := enumPrefix(enum)
-	want := squash(text)
-
 	for index := firstSpecValue; index < enum.Values().Len(); index++ {
 		name := string(enum.Values().Get(index).Name())
-		if squash(strings.TrimPrefix(name, prefix)) == want {
+		if specEnum(enum, name) == text {
 			return name
 		}
 	}
@@ -274,13 +278,67 @@ func enumPrefix(enum protoreflect.EnumDescriptor) string {
 	return strings.TrimSuffix(zero, "UNSPECIFIED")
 }
 
-// squash returns text in upper case with only its letters and digits.
-func squash(text string) string {
-	return strings.Map(func(char rune) rune {
-		if unicode.IsLetter(char) || unicode.IsDigit(char) {
-			return unicode.ToUpper(char)
+// checkEnums returns errUnsetEnum, with the field's name, when an
+// enumeration field of message, or of a message inside it, holds the proto
+// zero value: written out it would be "Unspecified", which no spec
+// enumeration has. An optional field that is not set is left out and
+// passes.
+func checkEnums(message protoreflect.Message) error {
+	fields := message.Descriptor().Fields()
+
+	for index := range fields.Len() {
+		field := fields.Get(index)
+		if field.HasPresence() && !message.Has(field) {
+			continue
 		}
 
-		return dropRune
-	}, text)
+		err := checkField(message, field)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// checkField runs checkEnums on one field of message: each item of a list,
+// the message of a message field, the value of an enumeration field.
+func checkField(
+	message protoreflect.Message,
+	field protoreflect.FieldDescriptor,
+) error {
+	value := message.Get(field)
+
+	if field.IsList() {
+		list := value.List()
+		for item := range list.Len() {
+			err := checkValue(field, list.Get(item))
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
+	return checkValue(field, value)
+}
+
+// checkValue checks one value of field.
+func checkValue(
+	field protoreflect.FieldDescriptor,
+	value protoreflect.Value,
+) error {
+	//nolint:exhaustive // only enumerations and messages hold enumerations
+	switch field.Kind() {
+	case protoreflect.EnumKind:
+		if value.Enum() == zeroValue {
+			return fmt.Errorf("%w: %s", errUnsetEnum, field.FullName())
+		}
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		return checkEnums(value.Message())
+	default:
+	}
+
+	return nil
 }

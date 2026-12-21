@@ -298,6 +298,10 @@ func refusedRequests() map[string]refused {
 		"two values":      badReset(softReset + emptyJSON),
 		"unknown member":  badReset(`{"type":"Soft","x":true}`),
 		"unknown enum":    badReset(`{"type":"Medium"}`),
+		// The spec's enumerations are exact strings (OCPP 1.6 section
+		// 7.40, ResetType: Hard, Soft).
+		"enum case":       badReset(`{"type":"soft"}`),
+		"enum punct":      badReset(`{"type":"So-ft"}`),
 		"enum zero value": badReset(`{"type":"Unspecified"}`),
 		"station in body": badReset(`{"stationId":"CP2","type":"Soft"}`),
 		"station by proto name": badReset(
@@ -328,6 +332,24 @@ func TestRefusedRequests(t *testing.T) {
 			t.Errorf("%s: the engine got %v; want nothing sent",
 				name, engine.request)
 		}
+	}
+}
+
+// A .conf with an enumeration at its proto zero value would come out as
+// "Unspecified", which no spec enumeration has: the API answers 502.
+func TestUnsetEnumInConf(t *testing.T) {
+	t.Parallel()
+
+	//nolint:exhaustruct_v5 // Status left unset on purpose
+	engine := answering(&command.ResetResponse{})
+
+	code, body := post(t, engine, http.MethodPost, pathReset, softReset)
+	if code != http.StatusBadGateway || strings.Contains(body, "Unspecified") {
+		t.Fatalf(
+			"POST Reset with an unset status = %d %q; want 502",
+			code,
+			body,
+		)
 	}
 }
 
