@@ -5,6 +5,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
+	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -57,13 +60,14 @@ func (w *startWriter) String() string {
 	return w.logs.String()
 }
 
-// The program migrates a real PostgreSQL 19 database, starts, and stops
-// when its context ends.
+// The program migrates a real PostgreSQL 19 database, starts, serves the
+// token API on the token table, and stops when its context ends.
 func TestRun(t *testing.T) {
 	t.Parallel()
 
 	getenv := getenvOf(map[string]string{
-		envDatabaseURL: pgtest.URL(t, testdb.Pool(t)),
+		envDatabaseURL:           pgtest.URL(t, testdb.Pool(t)),
+		envTokenAPIListenAddress: "127.0.0.1:0",
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -87,6 +91,8 @@ func TestRun(t *testing.T) {
 		t.Fatalf("not started after %v; logs %q", startTimeout, logs)
 	}
 
+	checkTokenAPI(t, apiAddress(t, logs.String()))
+
 	cancel()
 
 	err := <-done
@@ -97,4 +103,79 @@ func TestRun(t *testing.T) {
 	if !strings.Contains(logs.String(), stopped) {
 		t.Errorf("logs = %q, want %q", logs.String(), stopped)
 	}
+}
+
+// apiGroup is the group of apiLine that holds the address.
+const apiGroup = 1
+
+// apiLine finds the address of the token API in the start log line.
+var apiLine = regexp.MustCompile(`api=(\S+)`)
+
+// apiAddress returns the address the token API listens on, from logs.
+func apiAddress(t *testing.T, logs string) string {
+	t.Helper()
+
+	found := apiLine.FindStringSubmatch(logs)
+	if found == nil {
+		t.Fatalf("no API address in the logs %q", logs)
+	}
+
+	return found[apiGroup]
+}
+
+// checkTokenAPI stores a token through the token API at address and reads
+// it back, so the API reaches the PostgreSQL token table.
+func checkTokenAPI(t *testing.T, address string) {
+	t.Helper()
+
+	url := "http://" + address + "/tokens/CARD-1"
+
+	put, err := http.NewRequestWithContext(
+		t.Context(), http.MethodPut, url,
+		strings.NewReader(`{"status":"Blocked"}`),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	answer := send(t, put)
+	if answer != `{"id":"CARD-1","status":"Blocked"}`+"\n" {
+		t.Fatalf("PUT %s = %q", url, answer)
+	}
+
+	get, err := http.NewRequestWithContext(
+		t.Context(), http.MethodGet, "http://"+address+"/tokens/card-1", nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	answer = send(t, get)
+	if answer != `{"id":"CARD-1","status":"Blocked"}`+"\n" {
+		t.Fatalf("GET %s = %q", url, answer)
+	}
+}
+
+// send sends request, checks that it gets 200 and returns the body.
+func send(t *testing.T, request *http.Request) string {
+	t.Helper()
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("%s %s = %d %q", request.Method, request.URL,
+			response.StatusCode, body)
+	}
+
+	return string(body)
 }
