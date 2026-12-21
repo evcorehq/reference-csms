@@ -23,6 +23,10 @@ with the section names of Conventional Changelog. The project follows
   writes in `postgres/gen`.
 - Add the program `cmd/reference-csms` (settings `OCPP_DATABASE_URL` and
   `OCPP_LOG_LEVEL`) and its Dockerfile.
+- Add the token API, package `tokenapi`: `GET /tokens`, and `GET`, `PUT`
+  and `DELETE` on `/tokens/{id}`, in JSON. The program serves it on the
+  new setting `OCPP_API_LISTEN_ADDRESS` (default `:8081`). An operator, or
+  a test rig, provisions the tokens through it before a driver charges.
 
 ### Build System
 

@@ -58,12 +58,13 @@ Or build the container image:
 
 ```sh
 docker build -t reference-csms .
-docker run -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms reference-csms
+docker run -p 8081:8081 -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms reference-csms
 ```
 
 | Setting | Required | Purpose |
 | --- | --- | --- |
 | `OCPP_DATABASE_URL` | Yes | The PostgreSQL 19 database. The tables live in the schema `reference_csms`, so the engine's database can hold them |
+| `OCPP_API_LISTEN_ADDRESS` | No | Where the token API listens, as `host:port`. Default `:8081`: the engine's API takes `:8080` and its gateway `:9000`, so the three programs can run on one host |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
 What runs today:
@@ -74,7 +75,7 @@ What runs today:
 | PostgreSQL store | [`postgres`](postgres) | Migrations (the shape of the core's runner) and the token table, with sqlc |
 | Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table |
 | Decider service | | Comes with the Decider API of `ocppapi` (M1) |
-| Token API | | Comes in M1 |
+| Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Operator commands | | Come with the Command API of `ocppapi` (M1) |
 
 The Decider in Go:
@@ -87,6 +88,27 @@ _ = tokens.Put(ctx, token.Token{ID: "CARD-1", Status: token.StatusBlocked})
 status, err := decider.New(&tokens).Authorize(ctx, "card-1")
 // status is Blocked: idTag and idToken are case insensitive.
 ```
+
+The token API, with `curl`. The id in the path is percent-encoded:
+
+```sh
+curl -X PUT localhost:8081/tokens/CARD-1 -d '{"status":"Accepted"}'
+# {"id":"CARD-1","status":"Accepted"}
+curl localhost:8081/tokens
+# [{"id":"CARD-1","status":"Accepted"}]
+curl -X DELETE localhost:8081/tokens/card-1
+```
+
+| Route | Answer |
+| --- | --- |
+| `GET /tokens` | 200, every token, ordered by id in lower case |
+| `GET /tokens/{id}` | 200, the token; 404 when there is none |
+| `PUT /tokens/{id}` with `{"status": "..."}` | 200, the token stored; it adds the token or replaces the one with the same id, in any case |
+| `DELETE /tokens/{id}` | 204; 404 when there is none |
+
+A refused request gets `{"error": "..."}`: 400 for an invalid id, status
+or body, 404, 405, 413 for a body over 1 KiB, and 500 when the store
+fails.
 
 ## Dependencies
 
