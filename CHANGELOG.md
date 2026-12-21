@@ -28,6 +28,12 @@ with the section names of Conventional Changelog. The project follows
   new setting `OCPP_TOKEN_API_LISTEN_ADDRESS` (default `:8081`). An operator, or
   a test rig, provisions the tokens through it before a driver charges.
 
+### Documentation
+
+- ADR 0002 (Proposal): the migration runner moves to its own module,
+  `github.com/evcorehq/migrate`, shared by the core, the gateway and the
+  reference CSMS. The reference CSMS keeps its copy until then.
+
 ### Build System
 
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
