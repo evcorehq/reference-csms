@@ -19,15 +19,20 @@ Facts, checked on 2026-12-21:
    advisory lock for the whole run.
 2. Importing it means requiring the module `github.com/evcorehq/ocpp`, the
    engine. Its requirements grow with M1: the gRPC APIs, the version
-   engines and `ocpp-gateway/queue` (track 8). A Go program that requires a
-   module takes its whole module graph into `go.mod` and `go.sum`.
+   engines and `ocpp-gateway/queue` (track 8). With module graph pruning,
+   `go.mod` lists only what the build needs, but `go.sum` and the set of
+   modules to download grow with the engine.
 3. The reference CSMS is a consumer of the engine. It talks to the engine
    only through the APIs in `evcorehq/ocppapi` (plan, section "Repositories
    and modules"; M1 brief, track 10). Requiring the engine module breaks
    that line for a helper of 400 lines.
-4. `evcorehq/ocpp-gateway` needs the same runner for the queue tables. It
-   cannot import `evcorehq/ocpp/migrate`: the core imports
-   `ocpp-gateway/queue`, so that is a module cycle (ocpp-gateway PR 12).
+4. `evcorehq/ocpp-gateway` needs the same runner for the queue tables.
+   The core requires `ocpp-gateway` for its `queue` package, so a gateway
+   that requires the core makes the two modules require each other (ocpp-gateway
+   PR 12). Go allows that, since no package import cycle forms, but each
+   repository then pins the other by pseudo-version: every change needs two
+   rounds of pull requests, and the gateway pulls in the engine's modules
+   (fact 2).
 5. The two runners differ in where they record:
    `reference_csms.schema_migration (version, name)` here, and
    `schema_migration (source, version, name)` in the search path there.
