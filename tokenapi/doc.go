@@ -30,4 +30,8 @@
 // the store fails. The text of a 500 never holds the store's error, which
 // can name the database; the API logs nothing and returns only that the
 // store failed.
+//
+// The API has no authentication and no TLS. Serve it only on a trusted
+// network, such as a test rig or the host of a demo: anyone who reaches it
+// can give any token any status.
 package tokenapi
