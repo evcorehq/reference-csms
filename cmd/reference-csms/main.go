@@ -9,7 +9,7 @@
 //	                   reference CSMS keeps its tables in the schema
 //	                   reference_csms, so it can share a database with the
 //	                   engine.
-//	OCPP_API_LISTEN_ADDRESS
+//	OCPP_TOKEN_API_LISTEN_ADDRESS
 //	                   Optional. Where the token API listens, as host:port.
 //	                   The default is :8081.
 //	OCPP_LOG_LEVEL     Optional. debug, info (the default), warn or error.
@@ -114,7 +114,7 @@ func run(
 	_ = decider.New(tokens)
 
 	listener, err := new(net.ListenConfig).Listen(
-		ctx, "tcp", settings.APIListenAddress,
+		ctx, "tcp", settings.TokenAPIListenAddress,
 	)
 	if err != nil {
 		return fmt.Errorf("token API: %w", err)

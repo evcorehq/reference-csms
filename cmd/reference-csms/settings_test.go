@@ -27,21 +27,21 @@ func TestReadSettings(t *testing.T) {
 			name: "defaults",
 			env:  map[string]string{envDatabaseURL: testURL},
 			want: settings{
-				DatabaseURL:      testURL,
-				APIListenAddress: ":8081",
-				LogLevel:         slog.LevelInfo,
+				DatabaseURL:           testURL,
+				TokenAPIListenAddress: ":8081",
+				LogLevel:              slog.LevelInfo,
 			},
 		},
 		{
 			name: "API listen address",
 			env: map[string]string{
-				envDatabaseURL:      testURL,
-				envAPIListenAddress: "127.0.0.1:9081",
+				envDatabaseURL:           testURL,
+				envTokenAPIListenAddress: "127.0.0.1:9081",
 			},
 			want: settings{
-				DatabaseURL:      testURL,
-				APIListenAddress: "127.0.0.1:9081",
-				LogLevel:         slog.LevelInfo,
+				DatabaseURL:           testURL,
+				TokenAPIListenAddress: "127.0.0.1:9081",
+				LogLevel:              slog.LevelInfo,
 			},
 		},
 		{
@@ -51,9 +51,9 @@ func TestReadSettings(t *testing.T) {
 				envLogLevel:    "debug",
 			},
 			want: settings{
-				DatabaseURL:      testURL,
-				APIListenAddress: ":8081",
-				LogLevel:         slog.LevelDebug,
+				DatabaseURL:           testURL,
+				TokenAPIListenAddress: ":8081",
+				LogLevel:              slog.LevelDebug,
 			},
 		},
 	}

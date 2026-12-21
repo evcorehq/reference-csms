@@ -66,8 +66,8 @@ func TestRun(t *testing.T) {
 	t.Parallel()
 
 	getenv := getenvOf(map[string]string{
-		envDatabaseURL:      pgtest.URL(t, testdb.Pool(t)),
-		envAPIListenAddress: "127.0.0.1:0",
+		envDatabaseURL:           pgtest.URL(t, testdb.Pool(t)),
+		envTokenAPIListenAddress: "127.0.0.1:0",
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())

@@ -64,7 +64,7 @@ docker run -p 8081:8081 -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms
 | Setting | Required | Purpose |
 | --- | --- | --- |
 | `OCPP_DATABASE_URL` | Yes | The PostgreSQL 19 database. The tables live in the schema `reference_csms`, so the engine's database can hold them |
-| `OCPP_API_LISTEN_ADDRESS` | No | Where the token API listens, as `host:port`. Default `:8081`: the engine's API takes `:8080` and its gateway `:9000`, so the three programs can run on one host |
+| `OCPP_TOKEN_API_LISTEN_ADDRESS` | No | Where the token API listens, as `host:port`. Default `:8081`: the engine's API takes `:8080` and its gateway `:9000`, so the three programs can run on one host |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
 What runs today:
@@ -105,6 +105,10 @@ curl -X DELETE localhost:8081/tokens/card-1
 | `GET /tokens/{id}` | 200, the token; 404 when there is none |
 | `PUT /tokens/{id}` with `{"status": "..."}` | 200, the token stored; it adds the token or replaces the one with the same id, in any case |
 | `DELETE /tokens/{id}` | 204; 404 when there is none |
+
+The token API has no authentication and no TLS, and by default it listens
+on every interface. Serve it only on a trusted network, such as a test rig
+or the host of a demo.
 
 A refused request gets `{"error": "..."}`: 400 for an invalid id, status
 or body, 404, 405, 413 for a body over 1 KiB, and 500 when the store
