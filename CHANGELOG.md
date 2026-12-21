@@ -24,6 +24,12 @@ with the section names of Conventional Changelog. The project follows
 - Add the program `cmd/reference-csms` (settings `OCPP_DATABASE_URL` and
   `OCPP_LOG_LEVEL`) and its Dockerfile.
 
+### Documentation
+
+- ADR 0002 (Proposal): the migration runner moves to its own module,
+  `github.com/evcorehq/migrate`, shared by the core, the gateway and the
+  reference CSMS. The reference CSMS keeps its copy until then.
+
 ### Build System
 
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
