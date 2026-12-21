@@ -230,9 +230,15 @@ CI runs the same commands. Run `make check` before pushing.
     database.
   - `cmd/reference-csms/main_functional_test.go`: the program fails to
     start when no database answers (a refused loopback connection).
-  - `cmd/reference-csms/serve_functional_test.go`: the token API server
-    starts, serves, stops when its context ends, and reports a listener it
-    cannot use.
+  - `cmd/reference-csms/serve_functional_test.go`: the token API and the
+    Decider service start, both read one token table, stop when the
+    context ends, and every error of a service that cannot serve or stop
+    comes back.
+  - `decider/ocpp16/server_functional_test.go`: the OCPP 1.6 Decider on
+    the in-memory store: idTagInfo of Authorize, StartTransaction and
+    StopTransaction for each status and an unknown idTag (sections 7.2,
+    7.28), BootNotification (sections 4.2, 6.3), DataTransfer (section
+    4.3), and a failing store or an empty idTag as gRPC errors.
   - `tokenapi/tokenapi_functional_test.go`: every route of the token API
     on the in-memory store, each refused request, and a failing store
     whose error never reaches the client.
@@ -247,7 +253,8 @@ CI runs the same commands. Run `make check` before pushing.
     refuse what the token rules forbid.
   - `cmd/reference-csms/main_postgres_integration_test.go`: the program
     migrates a real database, starts, stores and reads a token through
-    the token API, and stops on cancel.
+    the token API, authorizes it through the Decider service over gRPC,
+    and stops on cancel.
 - `testmain_test.go` in `postgres` and `cmd/reference-csms` builds the
   template with `postgres.Migrate`, the function the program runs on start.
   The migration tests that need an empty database drop the schema

@@ -58,13 +58,14 @@ Or build the container image:
 
 ```sh
 docker build -t reference-csms .
-docker run -p 8081:8081 -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms reference-csms
+docker run -p 8081:8081 -p 8082:8082 -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms reference-csms
 ```
 
 | Setting | Required | Purpose |
 | --- | --- | --- |
 | `OCPP_DATABASE_URL` | Yes | The PostgreSQL 19 database. The tables live in the schema `reference_csms`, so the engine's database can hold them |
 | `OCPP_TOKEN_API_LISTEN_ADDRESS` | No | Where the token API listens, as `host:port`. Default `:8081`: the engine's API takes `:8080` and its gateway `:9000`, so the three programs can run on one host |
+| `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the OCPP 1.6 Decider service listens (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
 What runs today:
@@ -74,7 +75,7 @@ What runs today:
 | Token table | [`token`](token) | The token type (printable ASCII, case insensitive), the `Store` port and an in-memory store |
 | PostgreSQL store | [`postgres`](postgres) | Migrations (the shape of the core's runner) and the token table, with sqlc |
 | Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table |
-| Decider service | | Comes with the Decider API of `ocppapi` (M1) |
+| Decider service | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification Accepted (heartbeat interval 60 s), idTagInfo of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Operator commands | | Come with the Command API of `ocppapi` (M1) |
 
@@ -122,6 +123,8 @@ modules:
 | Module | Why |
 | --- | --- |
 | [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx) | The PostgreSQL driver, used only behind `database/sql` (plan "Technical stack") |
+| [`github.com/evcorehq/ocppapi`](https://github.com/evcorehq/ocppapi) | The Decider API of OCPP 1.6, the only engine piece this CSMS imports (plan "Repositories and modules") |
+| [`google.golang.org/grpc`](https://github.com/grpc/grpc-go) | The gRPC server of the Decider service, as the engine's APIs use (ADR 0014 in evcorehq/ocpp) |
 | [`github.com/evcorehq/testkit`](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0001](docs/adr/0001-testcontainers-for-integration-tests.md)) |
 
 [sqlc](https://sqlc.dev) v1.31.1 is a build tool, not a dependency. It

@@ -78,6 +78,9 @@ linters:
         - github.com/evcorehq/ocpp201messages/*
         - github.com/evcorehq/ocpp21types
         - github.com/evcorehq/ocpp21messages/*
+        # A gRPC status error is the answer itself: its code is what the
+        # caller acts on, and wrapping would hide it from status.Code.
+        - google.golang.org/grpc/status
     depguard:
       rules:
         main:
@@ -93,6 +96,10 @@ linters:
             # token table ("Technical stack"). Each one is added here by
             # the commit that first imports it.
             - github.com/jackc/pgx/v5
+            # The Decider API of OCPP 1.6 and the gRPC server that serves
+            # it (ADR 0014 and 0016 in evcorehq/ocpp).
+            - github.com/evcorehq/ocppapi
+            - google.golang.org/grpc
             # testdb for the integration tests: PostgreSQL 19 in
             # Testcontainers (ADR 0001, docs/testing.md section 5).
             - github.com/evcorehq/testkit
