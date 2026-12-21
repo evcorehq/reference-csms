@@ -100,6 +100,9 @@ linters:
             # it (ADR 0014 and 0016 in evcorehq/ocpp).
             - github.com/evcorehq/ocppapi
             - google.golang.org/grpc
+            # protojson and protoreflect, for the operator commands: the
+            # spec's JSON payload to and from the Command API's messages.
+            - google.golang.org/protobuf
             # testdb for the integration tests: PostgreSQL 19 in
             # Testcontainers (ADR 0001, docs/testing.md section 5).
             - github.com/evcorehq/testkit

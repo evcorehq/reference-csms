@@ -7,6 +7,7 @@ require (
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/grpc v1.86.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
@@ -68,5 +69,4 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 )

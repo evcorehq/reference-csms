@@ -9,9 +9,14 @@
 //	                   reference CSMS keeps its tables in the schema
 //	                   reference_csms, so it can share a database with the
 //	                   engine.
-//	OCPP_TOKEN_API_LISTEN_ADDRESS
-//	                   Optional. Where the token API listens, as host:port.
-//	                   The default is :8081.
+//	OCPP_OPERATOR_API_LISTEN_ADDRESS
+//	                   Optional. Where the HTTP API listens, as host:port:
+//	                   the token API and the operator commands. The default
+//	                   is :8081.
+//	OCPP_ENGINE_API_ADDRESS
+//	                   Optional. The engine's API, as host:port, where the
+//	                   operator commands go (gRPC, no TLS). The default is
+//	                   localhost:8080, the engine's own default.
 //	OCPP_DECIDER_LISTEN_ADDRESS
 //	                   Optional. Where the Decider service listens, as
 //	                   host:port. The default is :8082. Point the engine's
@@ -19,8 +24,9 @@
 //	OCPP_LOG_LEVEL     Optional. debug, info (the default), warn or error.
 //
 // At start it runs the migrations, opens the token table, and serves two
-// things on it: the token API of package
-// github.com/evcorehq/reference-csms/tokenapi over HTTP, and the OCPP 1.6
+// things: an HTTP API with the token API of package
+// github.com/evcorehq/reference-csms/tokenapi and the operator commands of
+// package github.com/evcorehq/reference-csms/commandapi, and the OCPP 1.6
 // Decider service of package
 // github.com/evcorehq/reference-csms/decider/ocpp16 over gRPC, with no
 // TLS. It stops on SIGINT or SIGTERM: it stops taking requests and gives
@@ -34,15 +40,20 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/evcorehq/ocppapi/ocpp16/command"
+	"github.com/evcorehq/reference-csms/commandapi"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/postgres"
 	"github.com/evcorehq/reference-csms/token"
 	"github.com/evcorehq/reference-csms/tokenapi"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 // exitFailure is the exit code when the program cannot start.
@@ -109,7 +120,19 @@ func run(
 
 	tokens := postgres.NewTokenStore(conn)
 
-	services, err := listen(ctx, settings, tokens)
+	engine, err := grpc.NewClient(
+		settings.EngineAPIAddress,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		return fmt.Errorf("engine API: %w", err)
+	}
+
+	defer func() { _ = engine.Close() }()
+
+	services, err := listen(
+		ctx, settings, tokens, command.NewCommandServiceClient(engine),
+	)
 	if err != nil {
 		return err
 	}
@@ -117,17 +140,19 @@ func run(
 	return serve(ctx, logger, services...)
 }
 
-// listen opens the listeners of the token API and the Decider service, on
-// the token table tokens. On a failure it closes what it opened.
+// listen opens the listeners of the HTTP API (tokens and operator
+// commands) and of the Decider service, on the token table tokens and the
+// engine's Command API. On a failure it closes what it opened.
 func listen(
 	ctx context.Context,
 	settings settings,
 	tokens token.Store,
+	engine command.CommandServiceClient,
 ) ([]service, error) {
 	config := new(net.ListenConfig)
 
 	apiListener, err := config.Listen(
-		ctx, "tcp", settings.TokenAPIListenAddress,
+		ctx, "tcp", settings.OperatorAPIListenAddress,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("token API: %w", err)
@@ -143,7 +168,23 @@ func listen(
 	}
 
 	return []service{
-		httpService(ctx, "api", apiListener, tokenapi.NewHandler(tokens)),
+		httpService(ctx, "api", apiListener, apiHandler(tokens, engine)),
 		deciderService(deciderListener, decider.New(tokens)),
 	}, nil
+}
+
+// apiHandler returns the HTTP API: the token API under /tokens and the
+// operator commands under /stations. Any other path goes to the token API,
+// which answers 404 in JSON.
+func apiHandler(
+	tokens token.Store,
+	engine command.CommandServiceClient,
+) http.Handler {
+	tokenHandler := tokenapi.NewHandler(tokens)
+
+	mux := http.NewServeMux()
+	mux.Handle("/", tokenHandler)
+	mux.Handle("/stations/", commandapi.NewHandler(engine))
+
+	return mux
 }
