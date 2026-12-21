@@ -1,3 +1,5 @@
+//go:build !functional && !integration
+
 package decider_test
 
 import (

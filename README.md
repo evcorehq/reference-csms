@@ -96,16 +96,34 @@ modules:
 | Module | Why |
 | --- | --- |
 | [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx) | The PostgreSQL driver, used only behind `database/sql` (plan "Technical stack") |
+| [`github.com/evcorehq/testkit`](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0001](docs/adr/0001-testcontainers-for-integration-tests.md)) |
 
 [sqlc](https://sqlc.dev) v1.31.1 is a build tool, not a dependency. It
 generates `postgres/gen` from the SQL in `postgres/queries` and
 `postgres/migrations`.
 
+## Tests
+
+[docs/testing.md](docs/testing.md) is the testing policy: the test levels,
+what a change owes, and how to run each level. Unit tests are `*_test.go`,
+functional tests `*_functional_test.go`, integration tests
+`*_integration_test.go`; each file's build constraint matches its name.
+Integration tests run on PostgreSQL 19 in a container, so they need
+Docker; without it, a plain `go test ./...` skips them.
+
+```sh
+make check          # Lint, unit, functional and integration tests, build
+make test-coverage  # Every level under -race, each package held to its floor
+```
+
+[AGENTS.md](AGENTS.md) lists every `make` target.
+
 ## Documentation
 
 - [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/reference-csms): the API
   reference and the runnable examples.
-- [docs/](docs/README.md): design notes and architecture decision records.
+- [docs/](docs/README.md): design notes, the testing policy and
+  architecture decision records.
 - [AGENTS.md](AGENTS.md): the commands and rules for people and coding
   agents who change this repository.
 

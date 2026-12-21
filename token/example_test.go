@@ -1,3 +1,5 @@
+//go:build !functional && !integration
+
 package token_test
 
 import (

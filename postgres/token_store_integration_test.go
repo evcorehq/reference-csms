@@ -1,4 +1,4 @@
-//go:build postgres
+//go:build !unit && !functional
 
 package postgres_test
 
@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/evcorehq/reference-csms/internal/testutil/pgtest"
 	"github.com/evcorehq/reference-csms/internal/testutil/storetest"
 	"github.com/evcorehq/reference-csms/postgres"
 	"github.com/evcorehq/reference-csms/token"
+	"github.com/evcorehq/testkit/testdb"
 )
 
 const (
@@ -26,12 +26,7 @@ const (
 func newStore(t *testing.T) (*postgres.TokenStore, *sql.DB) {
 	t.Helper()
 
-	conn := pgtest.Open(t)
-
-	err := postgres.Migrate(t.Context(), conn)
-	if err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
+	conn := testdb.Pool(t)
 
 	return postgres.NewTokenStore(conn), conn
 }

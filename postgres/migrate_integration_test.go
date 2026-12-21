@@ -1,8 +1,9 @@
-//go:build postgres
+//go:build !unit && !functional
 
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/reference-csms/internal/testutil/pgtest"
+	"github.com/evcorehq/testkit/testdb"
 )
 
 const (
@@ -27,10 +29,29 @@ const (
 	setupFailed = "setup: %v"
 )
 
+// emptyDatabase returns a database of the test's own with nothing in it:
+// the clone of the migrated template, less the schema of the program.
+func emptyDatabase(t *testing.T) *sql.DB {
+	t.Helper()
+
+	conn := testdb.Pool(t)
+
+	_, err := conn.ExecContext(
+		t.Context(), "DROP SCHEMA reference_csms CASCADE",
+	)
+	if err != nil {
+		t.Fatalf(setupFailed, err)
+	}
+
+	return conn
+}
+
+// Migrate builds an empty database, and a second run finds every migration
+// applied.
 func TestMigrate(t *testing.T) {
 	t.Parallel()
 
-	conn := pgtest.Open(t)
+	conn := emptyDatabase(t)
 
 	for range runs {
 		err := Migrate(t.Context(), conn)
@@ -64,36 +85,6 @@ func file(script string) *fstest.MapFile {
 		Mode:    fs.ModePerm,
 		ModTime: time.Time{},
 		Sys:     nil,
-	}
-}
-
-// TestMigrateInvalidFiles needs no database: Migrate reads every file
-// before it connects.
-func TestMigrateInvalidFiles(t *testing.T) {
-	t.Parallel()
-
-	for _, files := range []fstest.MapFS{
-		{"migrations/0001_ok.sql": file(okScript)},
-		{"migrations/1_ok.up.sql": file(okScript)},
-		{"migrations/0002_ok.up.sql": file(okScript)},
-		{"migrations/99999999999999999999_ok.up.sql": file(okScript)},
-	} {
-		err := migrateFiles(t.Context(), nil, files)
-		if !errors.Is(err, ErrInvalidMigration) {
-			t.Errorf(
-				"migrate %v: error = %v, want %v",
-				files,
-				err,
-				ErrInvalidMigration,
-			)
-		}
-	}
-
-	err := migrateFiles(t.Context(), nil, fstest.MapFS{
-		"migrations/0001_dir.up.sql/x": file(""),
-	})
-	if err == nil || !strings.Contains(err.Error(), "read 0001_dir.up.sql") {
-		t.Errorf("migrate a directory: error = %v, want a read error", err)
 	}
 }
 
@@ -186,7 +177,7 @@ func migrateErrorCases() []migrateCase {
 func checkMigrateFails(t *testing.T, test migrateCase) {
 	t.Helper()
 
-	conn := pgtest.Open(t)
+	conn := emptyDatabase(t)
 
 	if test.setup != "" {
 		_, err := conn.ExecContext(t.Context(), test.setup)
@@ -210,8 +201,8 @@ func checkMigrateFails(t *testing.T, test migrateCase) {
 func TestMigrateNoRights(t *testing.T) {
 	t.Parallel()
 
-	dbURL := pgtest.URL(t)
-	admin := openURL(t, dbURL)
+	admin := emptyDatabase(t)
+	dbURL := pgtest.URL(t, admin)
 	role := "no_rights_" + strings.ToLower(time.Now().Format("150405999999999"))
 
 	_, err := admin.ExecContext(t.Context(),
@@ -223,7 +214,9 @@ func TestMigrateNoRights(t *testing.T) {
 	}
 
 	t.Cleanup(func() {
-		_, _ = admin.ExecContext(t.Context(), "DROP ROLE IF EXISTS "+role)
+		_, _ = admin.ExecContext(
+			context.Background(), "DROP ROLE IF EXISTS "+role,
+		)
 	})
 
 	parsed, err := url.Parse(dbURL)
@@ -253,20 +246,4 @@ func openURL(t *testing.T, dbURL string) *sql.DB {
 	t.Cleanup(func() { _ = conn.Close() })
 
 	return conn
-}
-
-func TestMigrateClosedDatabase(t *testing.T) {
-	t.Parallel()
-
-	conn, err := sql.Open("pgx", "postgres://localhost/none")
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-
-	_ = conn.Close()
-
-	err = Migrate(t.Context(), conn)
-	if err == nil || !strings.Contains(err.Error(), "begin") {
-		t.Fatalf("Migrate on a closed database: error = %v, want begin", err)
-	}
 }
