@@ -3,7 +3,7 @@ module github.com/evcorehq/reference-csms
 go 1.26.0
 
 require (
-	github.com/evcorehq/ocppapi v0.0.0-20261221131623-02c14c8197f6
+	github.com/evcorehq/ocppapi v0.0.0-20261221175237-f3a7bff39362
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/grpc v1.86.0
