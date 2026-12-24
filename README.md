@@ -85,15 +85,20 @@ The Fleet screen has a card for each Charge Point, with the status of each
 connector in the words of the spec, its power and its state of charge. The
 Station screen shows one Charge Point: its BootNotification, the open
 transaction, a graph of its meter values and the status history of each
-connector. The terminal needs 80 by 24 cells or more.
+connector. The Conversation screen draws its messages as a sequence diagram,
+with every field of the selected one and what the spec says about it, and a
+link to that section. The terminal needs 80 by 24 cells or more.
 
 | Key | What it does |
 | --- | --- |
-| `1`, `2` | Go to the Fleet or the Station screen |
+| `1`, `2`, `3` | Go to the Fleet, the Station or the Conversation screen |
 | Arrows, or `h` `j` `k` `l` | Select a Charge Point |
-| `enter` | Open the selected Charge Point; `esc` goes back |
+| `enter` | Open the selected Charge Point, then its conversation; `esc` goes back |
 | `tab` | On the Station screen: the next connector |
 | `m` | On the Station screen: the next measurand of the graph |
+| Up, down, `end` | On the Conversation screen: another message, or the newest one |
+| `enter` | On the Conversation screen: fold or unfold a run of MeterValues |
+| `pgup`, `pgdn` | On the Conversation screen: scroll the message |
 | `/` | Find Charge Points by a part of their id. `enter` keeps the filter, `esc` drops it |
 | `q` | Quit |
 
@@ -113,7 +118,7 @@ What runs today:
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's `.req` payload: the nine Core operations the Central System sends, through the engine's OCPP 1.6 Command API; the answer is the station's `.conf` payload |
 | Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The terminal UI draws it |
-| Terminal UI | `cmd/reference-csms-tui` | The Fleet and Station screens ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)). The Conversation and Tokens screens and the command window come next |
+| Terminal UI | `cmd/reference-csms-tui` | The Fleet, Station and Conversation screens ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)). The Tokens screen and the command window come next |
 
 The Decider in Go:
 
@@ -181,6 +186,7 @@ modules:
 | [`charm.land/bubbletea/v2`](https://github.com/charmbracelet/bubbletea) | Terminal UI only: the program loop, the keys and the screen ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
 | [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss) | Terminal UI only: colors and layout (ADR 0003) |
 | [`charm.land/bubbles/v2`](https://github.com/charmbracelet/bubbles) | Terminal UI only: the key help and the text field (ADR 0003) |
+| [`charm.land/glamour/v2`](https://github.com/charmbracelet/glamour) | Terminal UI only: the quotes of the spec, which are Markdown (ADR 0003) |
 | [`github.com/evcorehq/testkit`](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0001](docs/adr/0001-testcontainers-for-integration-tests.md)) |
 
 [sqlc](https://sqlc.dev) v1.31.1 is a build tool, not a dependency. It

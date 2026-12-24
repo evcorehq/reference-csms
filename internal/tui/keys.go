@@ -11,6 +11,9 @@ type keyMap struct {
 	fleet, station, open, back key.Binding
 	// The keys of the Station screen.
 	connector, measurand key.Binding
+	// The keys of the Conversation screen. step stands for up and down in
+	// the help line, and scroll for more and less.
+	talk, step, fold, newest, scroll, more, less key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -32,9 +35,17 @@ func newKeyMap() keyMap {
 		fleet:   bind("1", "fleet", "1"),
 		station: bind("2", "station", "2"),
 		open:    bind("enter", "open", "enter"),
-		back:    bind("esc", "fleet", "esc"),
+		back:    bind("esc", "back", "esc"),
 
 		connector: bind("tab", "connector", "tab"),
 		measurand: bind("m", "measurand", "m"),
+
+		talk:   bind("3", "conversation", "3"),
+		step:   bind("↑↓", "message", "up"),
+		fold:   bind("enter", "fold", "enter"),
+		newest: bind("end", "newest", "end", "G"),
+		scroll: bind("pgup pgdn", "scroll", "pgdown"),
+		more:   bind("pgdn", "scroll down", "pgdown"),
+		less:   bind("pgup", "scroll up", "pgup"),
 	}
 }

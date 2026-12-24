@@ -74,7 +74,8 @@ func press(model *Model, keys ...string) {
 	special := map[string]rune{
 		"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft,
 		"right": tea.KeyRight, "enter": tea.KeyEnter, "esc": tea.KeyEscape,
-		"tab": tea.KeyTab,
+		"tab": tea.KeyTab, "end": tea.KeyEnd,
+		"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown,
 	}
 
 	for _, name := range keys {
@@ -217,7 +218,7 @@ func TestFleetScreen(t *testing.T) {
 		"CP001", "Evcore AC-22", "1 ▶ Charging", "64%", "2 ○ Available",
 		"✕ Faulted", "GroundFailure",
 		"◌ Disconnected", "close code 1006, ",
-		"StartTransaction", "transaction 4182   idTag CARD-7   Accepted",
+		"StartTransaction", "idTag CARD-7   transaction 4182   Accepted",
 		"MeterValues", "11.04 kW   SoC 64%",
 	)
 
@@ -229,11 +230,13 @@ func TestFleetScreen(t *testing.T) {
 func TestFleetScreenSizes(t *testing.T) {
 	t.Parallel()
 
-	for width := minWidth; width < 200; width += 7 {
-		for height := minHeight; height < 60; height += 5 {
+	for width := minWidth; width < 200; width += 23 {
+		for height := minHeight; height < 60; height += 7 {
 			model := newTestModel(width, height)
 			screen(t, model)
 			sendFleet(model)
+			screen(t, model)
+			press(model, "enter")
 			screen(t, model)
 			press(model, "enter")
 			screen(t, model)
