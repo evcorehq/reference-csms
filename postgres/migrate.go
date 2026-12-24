@@ -7,236 +7,158 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"regexp"
-	"strconv"
+	"time"
+
+	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
-//go:embed migrations/*.up.sql
+//go:embed migrations/*.sql
 var migrations embed.FS
 
-// migrationsDir is the directory of migrations in the embedded files.
-const migrationsDir = "migrations"
-
-// firstVersion is the version of the first migration.
-const firstVersion = 1
-
-// The groups of fileName: the version and the name.
 const (
-	versionGroup = 1
-	nameGroup    = 2
+	// migrationsDir is the directory of migrations in the embedded files.
+	migrationsDir = "migrations"
+	// schema holds every table of the reference CSMS.
+	schema = "reference_csms"
+	// versionTable holds the version of the last migration applied.
+	versionTable = "migration"
+	// lockTimeout is how long Migrate waits for another program that
+	// migrates. The default of golang-migrate, 15 seconds, is too short
+	// for a migration that rewrites a large table.
+	lockTimeout = 5 * time.Minute
 )
 
-// fileName is the form of a migration file name: NNNN_name.up.sql.
-var fileName = regexp.MustCompile(`^(\d{4,})_([a-z0-9_]+)\.up\.sql$`)
-
-// prelude starts the transaction of each migration. It takes an advisory
-// lock until the transaction ends, so two programs that start at once do
-// not run the same migration twice, and it creates the schema and the
-// table that records the applied migrations. The lock key is fixed: the
-// ASCII text "refcsms" read as an integer.
-const prelude = `SELECT pg_advisory_xact_lock(32199637774593395);
-CREATE SCHEMA IF NOT EXISTS reference_csms;
-CREATE TABLE IF NOT EXISTS reference_csms.schema_migration (
-	version integer PRIMARY KEY,
-	name text NOT NULL,
-	applied_at timestamptz NOT NULL DEFAULT now()
-);`
-
-// selectRecord reads the highest applied version and the name recorded
-// for one version, empty when that version is not applied.
-const selectRecord = `SELECT
-	coalesce(max(version), 0),
-	coalesce(max(name) FILTER (WHERE version = $1), '')
-FROM reference_csms.schema_migration`
-
-// insertRecord records an applied migration.
-const insertRecord = `INSERT INTO reference_csms.schema_migration
-	(version, name) VALUES ($1, $2)`
-
-var (
-	// ErrInvalidMigration reports a migration file whose name is not
-	// NNNN_name.up.sql, or versions with a gap or a repeat.
-	ErrInvalidMigration = errors.New("postgres: invalid migration")
-	// ErrUnknownVersion reports that the database holds a migration that
-	// the program does not have: the database is newer than the program.
-	ErrUnknownVersion = errors.New(
-		"postgres: database has an unknown migration",
-	)
-	// ErrChangedMigration reports that the database recorded a version
-	// under another name: a released migration was renamed or replaced.
-	ErrChangedMigration = errors.New(
-		"postgres: migration changed after release",
-	)
+// The names golang-migrate shows in its errors.
+const (
+	sourceName = "iofs"
+	driverName = "pgx5"
 )
 
-// migration is one migration file.
-type migration struct {
-	name    string
-	script  string
-	version int
-}
+// createSchema creates the schema that holds the version table. CREATE
+// SCHEMA IF NOT EXISTS can fail when two programs run it at once, so an
+// advisory lock, held until the statements end, lets one run at a time.
+// The key is the ASCII text "refcsms" read as an integer.
+const createSchema = `SELECT pg_advisory_xact_lock(32199637774593395);
+CREATE SCHEMA IF NOT EXISTS ` + schema
 
-// Migrate brings the schema reference_csms of db up to date.
+// errNotPgx reports a database opened with another driver than pgx.
+var errNotPgx = errors.New("the database driver is not pgx")
+
+// Migrate brings the schema reference_csms of db up to date with
+// golang-migrate. db must use the pgx driver.
 //
-// A migration is a file named NNNN_name.up.sql: a version of four or more
-// digits, from 1 with no gap, and a short name. A released migration never
-// changes; a change is a new migration. Migrate runs each migration not
-// yet applied, in version order, in its own transaction, and records it in
-// reference_csms.schema_migration. It is safe to call at every start and
-// from several programs at once.
+// It runs each embedded migration not yet applied, in version order. The
+// table reference_csms.migration holds the version of the last one. It is
+// safe to call at every start and from several programs at once. When ctx
+// ends, Migrate finishes the migration in progress and then stops.
 //
-// This is the shape of the core's runner (evcorehq/ocpp, package
-// migrate), for one schema. The reference CSMS keeps its own copy because
-// it imports no engine package.
+// PostgreSQL rolls a failed migration back, but its version stays marked
+// as dirty: every later Migrate fails with [migrate.ErrDirty] until an
+// operator has checked the database and forced the version (README,
+// "Migrations").
 func Migrate(ctx context.Context, db *sql.DB) error {
 	return migrateFiles(ctx, db, migrations)
 }
 
 // migrateFiles runs the migrations in the migrations directory of files.
 func migrateFiles(ctx context.Context, conn *sql.DB, files fs.FS) error {
-	list, err := readMigrations(files)
+	source, err := iofs.New(files, migrationsDir)
 	if err != nil {
-		return err
+		return fmt.Errorf("postgres: read migrations: %w", err)
 	}
 
-	for _, next := range list {
-		err = apply(ctx, conn, next, len(list))
-		if err != nil {
-			return fmt.Errorf(
-				"postgres: migration %04d_%s: %w", next.version, next.name, err,
-			)
-		}
+	own, err := prepare(ctx, conn)
+	if err != nil {
+		return errors.Join(err, source.Close())
 	}
 
-	return nil
-}
-
-// readMigrations reads the migration files in version order.
-func readMigrations(files fs.FS) ([]migration, error) {
-	// The directory name is valid, so ReadDir lists it or finds it empty.
-	entries, _ := fs.ReadDir(files, migrationsDir)
-
-	list := make([]migration, len(entries))
-
-	for index, entry := range entries {
-		read, err := readMigration(files, entry.Name())
-		if err != nil {
-			return nil, err
-		}
-
-		// ReadDir sorts by name, and the version leads the name, so the
-		// versions must count up from firstVersion.
-		if read.version != index+firstVersion {
-			return nil, fmt.Errorf(
-				"%w: %s: version %d where %d was expected",
-				ErrInvalidMigration, entry.Name(), read.version,
-				index+firstVersion,
-			)
-		}
-
-		list[index] = read
-	}
-
-	return list, nil
-}
-
-// readMigration reads the migration file name.
-func readMigration(files fs.FS, name string) (migration, error) {
-	parts := fileName.FindStringSubmatch(name)
-	if parts == nil {
-		return migration{}, fmt.Errorf(
-			"%w: %q is not named NNNN_name.up.sql", ErrInvalidMigration, name,
+	driver, err := pgx.WithInstance(own, newConfig())
+	if err != nil {
+		return errors.Join(
+			fmt.Errorf("postgres: open version table: %w", err),
+			source.Close(), own.Close(),
 		)
 	}
 
-	// The pattern allows digits only, so Atoi fails only on overflow.
-	version, err := strconv.Atoi(parts[versionGroup])
-	if err != nil {
-		return migration{}, fmt.Errorf(
-			"%w: %q: %w",
-			ErrInvalidMigration,
-			name,
-			err,
-		)
-	}
-
-	script, err := fs.ReadFile(files, migrationsDir+"/"+name)
-	if err != nil {
-		return migration{}, fmt.Errorf("read %s: %w", name, err)
-	}
-
-	return migration{
-		name:    parts[nameGroup],
-		script:  string(script),
-		version: version,
-	}, nil
-}
-
-// apply runs next in one transaction, unless it is applied already. last
-// is the highest version the program has.
-func apply(ctx context.Context, conn *sql.DB, next migration, last int) error {
-	txn, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-
-	// After a commit, Rollback does nothing.
-	defer func() { _ = txn.Rollback() }()
-
-	err = applyInTx(ctx, txn, next, last)
-	if err != nil {
-		return err
-	}
-
-	err = txn.Commit()
-	if err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-
-	return nil
-}
-
-// applyInTx runs and records next in txn, unless it is recorded already.
-func applyInTx(
-	ctx context.Context,
-	txn *sql.Tx,
-	next migration,
-	last int,
-) error {
-	_, err := txn.ExecContext(ctx, prelude)
-	if err != nil {
-		return fmt.Errorf("prelude: %w", err)
-	}
-
-	var (
-		highest  int
-		recorded string
+	runner, err := migrate.NewWithInstance(
+		sourceName, source, driverName, driver,
 	)
-
-	err = txn.QueryRowContext(ctx, selectRecord, next.version).
-		Scan(&highest, &recorded)
 	if err != nil {
-		return fmt.Errorf("read record: %w", err)
+		return errors.Join(err, source.Close(), driver.Close())
 	}
 
-	switch {
-	case highest > last:
-		return fmt.Errorf("%w: version %d", ErrUnknownVersion, highest)
-	case recorded == next.name:
-		return nil
-	case recorded != "":
-		return fmt.Errorf("%w: recorded as %q", ErrChangedMigration, recorded)
+	err = run(ctx, runner)
+	sourceErr, databaseErr := runner.Close()
+
+	return errors.Join(err, sourceErr, databaseErr)
+}
+
+// run applies the missing migrations and stops between two of them when
+// ctx ends.
+func run(ctx context.Context, runner *migrate.Migrate) error {
+	runner.LockTimeout = lockTimeout
+
+	// GracefulStop has room for one value, so the send never blocks.
+	stop := context.AfterFunc(ctx, func() { runner.GracefulStop <- true })
+	defer stop()
+
+	err := runner.Up()
+	if err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return fmt.Errorf("postgres: apply migrations: %w", err)
 	}
 
-	_, err = txn.ExecContext(ctx, next.script)
+	// A run that GracefulStop ended returns no error.
+	err = ctx.Err()
 	if err != nil {
-		return fmt.Errorf("run: %w", err)
-	}
-
-	_, err = txn.ExecContext(ctx, insertRecord, next.version, next.name)
-	if err != nil {
-		return fmt.Errorf("record: %w", err)
+		return fmt.Errorf("postgres: migrations stopped: %w", err)
 	}
 
 	return nil
+}
+
+// newConfig returns the settings of the PostgreSQL driver of
+// golang-migrate: the version table, and its own defaults for the rest.
+func newConfig() *pgx.Config {
+	config := new(pgx.Config)
+	config.SchemaName = schema
+	config.MigrationsTable = versionTable
+
+	return config
+}
+
+// prepare creates the schema and opens a second handle with the connection
+// settings of db: golang-migrate closes the handle it works on, and db
+// belongs to the caller.
+func prepare(ctx context.Context, db *sql.DB) (*sql.DB, error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: connect: %w", err)
+	}
+	defer conn.Close() //nolint:errcheck // it only goes back to the pool
+
+	_, err = conn.ExecContext(ctx, createSchema)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: create schema: %w", err)
+	}
+
+	var own *sql.DB
+
+	err = conn.Raw(func(driverConn any) error {
+		pgxConn, isPgx := driverConn.(*stdlib.Conn)
+		if !isPgx {
+			return errNotPgx
+		}
+
+		own = stdlib.OpenDB(*pgxConn.Conn().Config())
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: read connection settings: %w", err)
+	}
+
+	return own, nil
 }

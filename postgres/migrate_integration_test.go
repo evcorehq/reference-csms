@@ -9,18 +9,24 @@ import (
 	"io/fs"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/evcorehq/reference-csms/internal/testutil/pgtest"
 	"github.com/evcorehq/testkit/testdb"
+	"github.com/golang-migrate/migrate/v4"
 )
 
 const (
 	// runs is how often TestMigrate runs Migrate: the second run must find
 	// every migration applied.
 	runs = 2
+	// runners is how many programs start at once.
+	runners = 8
+	// okVersion is the version of okFile and of the first real migration.
+	okVersion = 1
 	// okFile is a migration that works.
 	okFile = "migrations/0001_ok.up.sql"
 	// okScript creates one table.
@@ -60,23 +66,36 @@ func TestMigrate(t *testing.T) {
 		}
 	}
 
-	var applied int
+	if got := versionOf(t, conn); got != clean() {
+		t.Errorf("version %+v, want %+v", got, clean())
+	}
+}
+
+// version is a row of the version table.
+type version struct {
+	number int
+	dirty  bool
+}
+
+// clean is the version once the first migration, the only one of these
+// tests, is applied.
+func clean() version {
+	return version{number: okVersion, dirty: false}
+}
+
+func versionOf(t *testing.T, conn *sql.DB) version {
+	t.Helper()
+
+	var got version
 
 	err := conn.QueryRowContext(t.Context(),
-		"SELECT count(*) FROM reference_csms.schema_migration",
-	).Scan(&applied)
+		"SELECT version, dirty FROM reference_csms.migration",
+	).Scan(&got.number, &got.dirty)
 	if err != nil {
-		t.Fatalf("count migrations: %v", err)
+		t.Fatalf("read version: %v", err)
 	}
 
-	files, err := migrations.ReadDir(migrationsDir)
-	if err != nil {
-		t.Fatalf("read migrations: %v", err)
-	}
-
-	if applied != len(files) {
-		t.Errorf("applied %d migrations, want %d", applied, len(files))
-	}
+	return got
 }
 
 func file(script string) *fstest.MapFile {
@@ -88,116 +107,91 @@ func file(script string) *fstest.MapFile {
 	}
 }
 
-// migrateCase is a migration run that must fail.
-type migrateCase struct {
-	name string
-	// setup prepares the database before the run.
-	setup string
-	files fstest.MapFS
-	// want is a part of the error text.
-	want string
-	// wantErr is the error the run must wrap, if any.
-	wantErr error
-}
-
-// The start of a setup that makes the record table by hand.
-const (
-	record = "CREATE SCHEMA reference_csms; " +
-		"CREATE TABLE reference_csms.schema_migration "
-	plainRecord = record +
-		"(version int, name text, applied_at timestamptz); " +
-		"INSERT INTO reference_csms.schema_migration VALUES "
-)
-
-func TestMigrateErrors(t *testing.T) {
+// PostgreSQL rolls back every statement of a failed file. The version
+// stays dirty, and a corrected file is not tried without an operator.
+func TestMigrateFailedMigration(t *testing.T) {
 	t.Parallel()
-
-	for _, test := range migrateErrorCases() {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-			checkMigrateFails(t, test)
-		})
-	}
-}
-
-func migrateErrorCases() []migrateCase {
-	good := fstest.MapFS{okFile: file(okScript)}
-
-	return []migrateCase{
-		{
-			name:    "bad SQL",
-			setup:   "",
-			files:   fstest.MapFS{okFile: file("CREATE TABLE (")},
-			want:    "0001_ok: run",
-			wantErr: nil,
-		},
-		{
-			name:    "record table of another shape",
-			setup:   record + "(version int, name int)",
-			files:   good,
-			want:    "0001_ok: read record",
-			wantErr: nil,
-		},
-		{
-			name: "record fails",
-			setup: record + "(version int, name text, " +
-				"applied_at timestamptz, must int NOT NULL)",
-			files:   good,
-			want:    "0001_ok: record",
-			wantErr: nil,
-		},
-		{
-			name: "commit fails",
-			setup: "CREATE TABLE parent (id text PRIMARY KEY); " + record +
-				"(version int, name text, " +
-				"applied_at timestamptz DEFAULT now(), " +
-				"parent text DEFAULT 'none' REFERENCES parent (id) " +
-				"DEFERRABLE INITIALLY DEFERRED)",
-			files:   good,
-			want:    "0001_ok: commit",
-			wantErr: nil,
-		},
-		{
-			name:    "database newer than the program",
-			setup:   plainRecord + "(1, 'ok', now()), (2, 'later', now())",
-			files:   good,
-			want:    "",
-			wantErr: ErrUnknownVersion,
-		},
-		{
-			name:    "released migration renamed",
-			setup:   plainRecord + "(1, 'first', now())",
-			files:   good,
-			want:    "",
-			wantErr: ErrChangedMigration,
-		},
-	}
-}
-
-func checkMigrateFails(t *testing.T, test migrateCase) {
-	t.Helper()
 
 	conn := emptyDatabase(t)
 
-	if test.setup != "" {
-		_, err := conn.ExecContext(t.Context(), test.setup)
-		if err != nil {
-			t.Fatalf(setupFailed, err)
-		}
+	err := migrateFiles(t.Context(), conn, fstest.MapFS{
+		okFile: file(okScript + "CREATE TABLE ("),
+	})
+	if err == nil {
+		t.Fatal("migrate: no error, want a syntax error")
 	}
 
-	err := migrateFiles(t.Context(), conn, test.files)
-	if err == nil ||
-		!strings.Contains(err.Error(), test.want) ||
-		test.wantErr != nil && !errors.Is(err, test.wantErr) {
-		t.Fatalf(
-			"migrate error = %v, want %q and %v", err, test.want, test.wantErr,
-		)
+	failed := version{number: okVersion, dirty: true}
+	if got := versionOf(t, conn); got != failed {
+		t.Errorf("version %+v, want %+v", got, failed)
+	}
+
+	_, err = conn.ExecContext(t.Context(), okScript)
+	if err != nil {
+		t.Errorf("the failed migration left its table: %v", err)
+	}
+
+	err = migrateFiles(t.Context(), conn, fstest.MapFS{okFile: file(okScript)})
+
+	_, isDirty := errors.AsType[migrate.ErrDirty](err)
+	if !isDirty {
+		t.Errorf("migrate again: error = %v, want ErrDirty", err)
+	}
+}
+
+// A database that is newer than the program stops the start.
+func TestMigrateUnknownVersion(t *testing.T) {
+	t.Parallel()
+
+	conn := testdb.Pool(t)
+
+	_, err := conn.ExecContext(
+		t.Context(), "UPDATE reference_csms.migration SET version = 999",
+	)
+	if err != nil {
+		t.Fatalf(setupFailed, err)
+	}
+
+	err = Migrate(t.Context(), conn)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Migrate error = %v, want fs.ErrNotExist", err)
+	}
+}
+
+// Programs that start at once on an empty database all succeed: the
+// migration runs once.
+func TestMigrateConcurrent(t *testing.T) {
+	t.Parallel()
+
+	conn := emptyDatabase(t)
+
+	var (
+		group sync.WaitGroup
+		start = make(chan struct{})
+		errs  = make(chan error, runners)
+	)
+
+	for range runners {
+		group.Go(func() {
+			<-start
+
+			errs <- Migrate(t.Context(), conn)
+		})
+	}
+
+	close(start)
+	group.Wait()
+	close(errs)
+
+	for err := range errs {
+		if err != nil {
+			t.Errorf("Migrate error = %v", err)
+		}
 	}
 }
 
 // TestMigrateNoRights runs the migrations as a role that may not create a
-// schema, so the prelude fails.
+// schema, so Migrate cannot start.
 func TestMigrateNoRights(t *testing.T) {
 	t.Parallel()
 
@@ -228,8 +222,8 @@ func TestMigrateNoRights(t *testing.T) {
 	limited := openURL(t, parsed.String())
 
 	err = Migrate(t.Context(), limited)
-	if err == nil || !strings.Contains(err.Error(), "prelude") {
-		t.Fatalf("Migrate error = %v, want a prelude error", err)
+	if err == nil || !strings.Contains(err.Error(), "create schema") {
+		t.Fatalf("Migrate error = %v, want a create schema error", err)
 	}
 
 	_ = limited.Close()

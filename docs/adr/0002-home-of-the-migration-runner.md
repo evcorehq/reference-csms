@@ -1,6 +1,6 @@
 # 0002. Home of the migration runner
 
-- Status: Proposal
+- Status: Superseded by [0004](0004-golang-migrate.md)
 - Date: 2026-12-21
 
 ## Context

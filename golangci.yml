@@ -96,6 +96,8 @@ linters:
             # token table ("Technical stack"). Each one is added here by
             # the commit that first imports it.
             - github.com/jackc/pgx/v5
+            # The migration runner (ADR 0004).
+            - github.com/golang-migrate/migrate/v4
             # The Decider API of OCPP 1.6 and the gRPC server that serves
             # it (ADR 0014 and 0016 in evcorehq/ocpp).
             - github.com/evcorehq/ocppapi
