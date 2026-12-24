@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,21 @@ func kilowatts(watts float64) string {
 
 // kilo is the factor of kW.
 const kilo = 1000
+
+// lasted returns a duration as minutes and seconds, with hours before them
+// when there are any: "45:00" or "1:02:03".
+func lasted(duration time.Duration) string {
+	const sixty = 60
+
+	seconds := int(max(0, duration) / time.Second)
+	text := fmt.Sprintf("%02d:%02d", seconds/sixty%sixty, seconds%sixty)
+
+	if hours := seconds / (sixty * sixty); hours > 0 {
+		return strconv.Itoa(hours) + ":" + text
+	}
+
+	return text
+}
 
 // clock returns the local time of day of at.
 func clock(at time.Time) string {

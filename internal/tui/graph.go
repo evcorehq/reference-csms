@@ -112,7 +112,7 @@ func dotLevel(values []float64, index int, top float64, height int) int {
 }
 
 // axisTop returns the smallest round number that is not below the highest
-// value: 1, 2, 3, 4, 5, 6 or 8 times a power of ten.
+// value: 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten.
 func axisTop(values []float64) float64 {
 	highest := 0.0
 
@@ -128,7 +128,7 @@ func axisTop(values []float64) float64 {
 
 	power := math.Pow(10, math.Floor(math.Log10(highest)))
 
-	for _, factor := range []float64{1, 2, 3, 4, 5, 6, 8} {
+	for _, factor := range []float64{1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8} {
 		if factor*power >= highest {
 			return factor * power
 		}
@@ -147,10 +147,10 @@ func gauge(share float64, width int) (string, string) {
 	return strings.Repeat("━", cells), strings.Repeat("━", width-cells)
 }
 
-// axisDecimals returns the digits after the point that the label of the top
-// of an axis needs.
+// axisDecimals returns the digits after the point that the labels of an
+// axis need.
 func axisDecimals(top float64) int {
-	if top < 1 {
+	if top != math.Trunc(top) {
 		return 1
 	}
 

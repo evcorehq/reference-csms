@@ -35,6 +35,14 @@ const (
 	linkLost
 )
 
+// screenID names a screen.
+type screenID int
+
+const (
+	fleetScreen screenID = iota
+	stationScreen
+)
+
 // Model is the Bubble Tea model of the TUI. Build it with [NewModel].
 type Model struct {
 	stream *Stream
@@ -54,6 +62,14 @@ type Model struct {
 	find textinput.Model
 	// selected is the id of the selected station.
 	selected string
+
+	screen screenID
+	// connector is the connector on the Station screen. When the station
+	// has no such connector, the screen picks one.
+	connector int32
+	// quantity is what the graph of the Station screen shows. When the
+	// connector has no samples of it, the screen picks one.
+	quantity fleet.Quantity
 }
 
 // NewModel returns the model that shows the events of stream. engine is the
@@ -76,6 +92,9 @@ func NewModel(stream *Stream, engine string, now time.Time) *Model {
 		help:      help.New(),
 		find:      find,
 		selected:  "",
+		screen:    fleetScreen,
+		connector: noConnector,
+		quantity:  anyQuantity(),
 	}
 	model.setTheme(true)
 
@@ -178,11 +197,29 @@ func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case key.Matches(msg, m.keys.quit):
 		return tea.Quit
+	case key.Matches(msg, m.keys.fleet):
+		m.screen = fleetScreen
+	case key.Matches(msg, m.keys.station):
+		m.screen = stationScreen
+	case m.screen == stationScreen:
+		m.pressStation(msg)
+	default:
+		return m.pressFleet(msg)
+	}
+
+	return nil
+}
+
+// pressFleet takes a key of the Fleet screen.
+func (m *Model) pressFleet(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
 	case key.Matches(msg, m.keys.find):
 		return m.find.Focus()
 	case key.Matches(msg, m.keys.clear):
 		m.find.Reset()
 		m.keepSelection()
+	case key.Matches(msg, m.keys.open):
+		m.screen = stationScreen
 	default:
 		m.moveSelection(msg)
 	}
@@ -227,37 +264,68 @@ func (m *Model) render() string {
 
 	return strings.Join([]string{
 		m.header(),
-		m.fleetScreen(m.width, m.height-barHeight-barHeight),
+		m.body(m.width, m.height-barHeight-barHeight),
 		m.footer(),
 	}, "\n")
 }
 
-// header returns the name, the screen, the engine and the state of the
+// body draws the screen between the header and the footer.
+func (m *Model) body(width, height int) string {
+	station, known := m.log.Now().Station(m.selected)
+	if m.screen == stationScreen && known {
+		return m.drawStation(station, width, height)
+	}
+
+	return m.drawFleet(width, height)
+}
+
+// tabs returns the names of the screens.
+func (m *Model) tabs() string {
+	names := []string{"1 Fleet", "2 Station"}
+	for index, name := range names {
+		style := m.colors.faint
+		if screenID(index) == m.screen {
+			style = m.colors.active
+		}
+
+		names[index] = style.Render(" " + name + " ")
+	}
+
+	return strings.Join(names, "")
+}
+
+// header returns the name, the screens, the engine and the state of the
 // stream.
 func (m *Model) header() string {
 	left := " " + m.colors.title.Render("⚡ reference CSMS") + "  " +
-		m.colors.active.Render(" Fleet ")
-	right := m.linkText() + "  " +
-		m.colors.strong.Render(clock(m.now)) + " "
+		m.tabs()
+	now := "  " + m.colors.strong.Render(clock(m.now)) + " "
+	right := m.linkText(" engine "+clean(m.engine)+"  ") + now
+
+	// A narrow terminal has no room for the address.
+	if lipgloss.Width(left+right) > m.width {
+		right = m.linkText(" ") + now
+	}
 
 	return highlight(spread(left, right, m.width), m.colors.bar)
 }
 
-// linkText returns the state of the stream.
-func (m *Model) linkText() string {
-	engine := m.colors.faint.Render(" engine " + clean(m.engine) + "  ")
+// linkText returns the state of the stream, with about between its symbol
+// and its name.
+func (m *Model) linkText(about string) string {
+	about = m.colors.faint.Render(about)
 
 	switch m.link {
 	case linkLive:
-		return paint(m.colors.available, "●") + engine +
+		return paint(m.colors.available, "●") + about +
 			m.colors.strong.Render("live")
 	case linkLost:
-		return paint(m.colors.faulted, "✕") + engine +
+		return paint(m.colors.faulted, "✕") + about +
 			paintBold(m.colors.faulted, "retrying")
 	case linkOpening:
 		fallthrough
 	default:
-		return paint(m.colors.waiting, "◌") + engine +
+		return paint(m.colors.waiting, "◌") + about +
 			m.colors.faint.Render("connecting")
 	}
 }
@@ -270,14 +338,20 @@ func (m *Model) footer() string {
 	case m.find.Focused():
 		line += m.colors.key.Render("find ") + m.find.View() +
 			m.colors.faint.Render("  enter keep   esc show all")
+	case m.screen == stationScreen:
+		line += m.help.ShortHelpView([]key.Binding{
+			m.keys.turn, m.keys.connector, m.keys.measurand,
+			m.keys.back, m.keys.quit,
+		})
 	case m.find.Value() != "":
 		line += m.help.ShortHelpView([]key.Binding{
-			m.keys.move, m.keys.find, m.keys.clear, m.keys.quit,
+			m.keys.move, m.keys.open, m.keys.find, m.keys.clear,
+			m.keys.quit,
 		}) + m.colors.faint.Render("   only ") +
 			m.colors.strong.Render(clean(m.find.Value()))
 	default:
 		line += m.help.ShortHelpView([]key.Binding{
-			m.keys.move, m.keys.find, m.keys.quit,
+			m.keys.move, m.keys.open, m.keys.find, m.keys.quit,
 		})
 	}
 
