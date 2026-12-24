@@ -1,0 +1,214 @@
+package tui
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/evcorehq/ocppapi/ocpp16/command"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// Errors of a field of a command.
+var (
+	errNotInteger = errors.New("not an integer of 32 bits")
+	errNotObject  = errors.New("not a JSON object")
+)
+
+// operations returns the operations that the Central System starts, by
+// name. They come from the Command API itself, so a new operation shows up
+// with the next version of ocppapi.
+func operations() []protoreflect.MethodDescriptor {
+	methods := command.File_ocppapi_ocpp16_command_v1_command_proto.
+		Services().Get(0).Methods()
+	found := make([]protoreflect.MethodDescriptor, methods.Len())
+
+	for index := range found {
+		found[index] = methods.Get(index)
+	}
+
+	slices.SortFunc(found, func(a, b protoreflect.MethodDescriptor) int {
+		return strings.Compare(string(a.Name()), string(b.Name()))
+	})
+
+	return found
+}
+
+// parameter is a field of a .req payload, with the text that the user
+// entered.
+type parameter struct {
+	field protoreflect.FieldDescriptor
+	text  string
+}
+
+// parameters returns the fields of the request of an operation. The station
+// is not one of them, because it is no field of the spec.
+func parameters(operation protoreflect.MethodDescriptor) []*parameter {
+	fields := operation.Input().Fields()
+	found := make([]*parameter, 0, fields.Len())
+
+	for index := range fields.Len() {
+		field := fields.Get(index)
+		if field.Name() != "station_id" {
+			found = append(found, &parameter{field: field, text: ""})
+		}
+	}
+
+	return found
+}
+
+// name returns the name of the field in the spec.
+func (p *parameter) name() string {
+	return p.field.JSONName()
+}
+
+// isOptional tells that the payload may leave the field out.
+func (p *parameter) isOptional() bool {
+	return p.field.HasPresence() || p.field.IsList()
+}
+
+// hint returns what the field takes.
+func (p *parameter) hint() string {
+	var hint string
+
+	//nolint:exhaustive // the Command API has only these kinds
+	switch p.field.Kind() {
+	case protoreflect.Int32Kind:
+		hint = "integer"
+	case protoreflect.MessageKind:
+		hint = "JSON object"
+	case protoreflect.EnumKind:
+		hint = "one of"
+	default:
+		hint = "text"
+	}
+
+	if p.field.IsList() {
+		hint = "a comma between items"
+	}
+
+	if p.isOptional() {
+		hint += ", optional"
+	}
+
+	return hint
+}
+
+// options returns the spec names of the values of an enumeration, or
+// nothing for a field of another kind.
+func (p *parameter) options() []string {
+	if p.field.Kind() != protoreflect.EnumKind {
+		return nil
+	}
+
+	values := p.field.Enum().Values()
+	names := make([]string, 0, values.Len())
+
+	for index := 1; index < values.Len(); index++ {
+		names = append(names, specValueName(values.Get(index)))
+	}
+
+	return names
+}
+
+// check tells why text cannot be a value of the field. The API checks the
+// rules of the spec.
+func (p *parameter) check(text string) error {
+	if text == "" && p.isOptional() {
+		return nil
+	}
+
+	//nolint:exhaustive // any text is right for the other kinds
+	switch p.field.Kind() {
+	case protoreflect.Int32Kind:
+		return checkInteger(text)
+	case protoreflect.MessageKind:
+		return checkObject(text)
+	default:
+		return nil
+	}
+}
+
+func checkInteger(text string) error {
+	_, err := strconv.ParseInt(text, 10, 32)
+	if err != nil {
+		return errNotInteger
+	}
+
+	return nil
+}
+
+func checkObject(text string) error {
+	var object map[string]any
+
+	err := json.Unmarshal([]byte(text), &object)
+	if err != nil || object == nil {
+		return errNotObject
+	}
+
+	return nil
+}
+
+// json returns the value as JSON. A number that the user did not enter yet
+// is null.
+func (p *parameter) json() string {
+	switch {
+	case p.text == "" && p.field.Kind() == protoreflect.Int32Kind:
+		return "null"
+	case p.field.IsList():
+		items := strings.Split(p.text, ",")
+		for index, item := range items {
+			items[index] = quoted(strings.TrimSpace(item))
+		}
+
+		return "[" + strings.Join(items, ",") + "]"
+	case p.field.Kind() == protoreflect.Int32Kind,
+		p.field.Kind() == protoreflect.MessageKind:
+		return p.text
+	default:
+		return quoted(p.text)
+	}
+}
+
+// quoted returns text as a JSON string.
+func quoted(text string) string {
+	var line bytes.Buffer
+
+	encoder := json.NewEncoder(&line)
+	encoder.SetEscapeHTML(false)
+
+	//nolint:errchkjson // a string always encodes, a buffer always writes
+	_ = encoder.Encode(text)
+
+	return strings.TrimSpace(line.String())
+}
+
+// indented returns a JSON text with one member in each line, or the text
+// itself when it is no JSON.
+func indented(text string) string {
+	var lines bytes.Buffer
+
+	err := json.Indent(&lines, []byte(text), "", "  ")
+	if err != nil {
+		return text
+	}
+
+	return lines.String()
+}
+
+// payload returns the .req payload as the spec writes it. It leaves out the
+// optional fields without a value.
+func payload(all []*parameter) string {
+	members := make([]string, 0, len(all))
+
+	for _, each := range all {
+		if each.text != "" || !each.isOptional() {
+			members = append(members, quoted(each.name())+":"+each.json())
+		}
+	}
+
+	return "{" + strings.Join(members, ",") + "}"
+}

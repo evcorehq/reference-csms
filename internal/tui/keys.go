@@ -14,6 +14,8 @@ type keyMap struct {
 	// The keys of the Conversation screen. step stands for up and down in
 	// the help line, and scroll for more and less.
 	talk, step, fold, newest, scroll, more, less key.Binding
+	// command opens the command window.
+	command key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -47,5 +49,7 @@ func newKeyMap() keyMap {
 		scroll: bind("pgup pgdn", "scroll", "pgdown"),
 		more:   bind("pgdn", "scroll down", "pgdown"),
 		less:   bind("pgup", "scroll up", "pgup"),
+
+		command: bind(":", "command", ":"),
 	}
 }

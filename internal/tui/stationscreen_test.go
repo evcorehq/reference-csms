@@ -15,8 +15,8 @@ import (
 
 // openStation returns a model that shows CP001, with a transaction that
 // started 45 minutes ago.
-func openStation(width, height int) *Model {
-	model := newTestModel(width, height)
+func openStation() *Model {
+	model := newTestModel(138, 40)
 	start := started(1, 4182, "CARD-7")
 	start.GetStartTransaction().Timestamp = timestamppb.New(
 		testNow().Add(-45 * time.Minute),
@@ -48,7 +48,7 @@ func register(reading string) *events.Event {
 func TestStationScreen(t *testing.T) {
 	t.Parallel()
 
-	model := openStation(138, 40)
+	model := openStation()
 	firmware := "1.8.2"
 	boot := booted()
 	boot.GetBootNotification().FirmwareVersion = &firmware
@@ -69,7 +69,7 @@ func TestStationScreen(t *testing.T) {
 func TestStationScreenKeys(t *testing.T) {
 	t.Parallel()
 
-	model := openStation(138, 40)
+	model := openStation()
 	send(model, "CP002", connected())
 
 	press(model, "m")
@@ -110,7 +110,7 @@ func TestStationScreenEmpty(t *testing.T) {
 func TestStationAway(t *testing.T) {
 	t.Parallel()
 
-	model := openStation(138, 40)
+	model := openStation()
 	pending := booted()
 	pending.GetBootNotification().Status = types.
 		RegistrationStatus_REGISTRATION_STATUS_PENDING
@@ -231,4 +231,27 @@ func TestQuantityName(t *testing.T) {
 	if got := lowest(nil); got != 0 {
 		t.Errorf("lowest of nothing = %v, want 0", got)
 	}
+}
+
+// TestKnownValues checks that a form starts with the shown connector and
+// its transaction.
+func TestKnownValues(t *testing.T) {
+	t.Parallel()
+
+	model := openStation()
+	press(model, ":", "u", "n", "l", "enter")
+	wantTexts(
+		t, model, "Command to CP001", "▸ UnlockConnector",
+		`"connectorId": 1`,
+	)
+
+	press(model, "esc", "esc", ":", "s", "t", "o", "p", "enter")
+	wantTexts(t, model, `"transactionId": 4182`)
+
+	small := newTestModel(minWidth, minHeight)
+	press(small, ":")
+	wantTexts(t, small, "Waiting for the first Charge Point.")
+	send(small, "CP001", connected())
+	press(small, ":", "enter")
+	wantTexts(t, small, "ChangeAvailability", `"type": "Inoperative"`)
 }

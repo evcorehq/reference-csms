@@ -28,7 +28,10 @@ var styling = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
 
 // newTestModel returns a model with a screen of width by height cells.
 func newTestModel(width, height int) *Model {
-	model := NewModel(NewStream(nil), "localhost:8080", testNow())
+	model := NewModel(
+		NewStream(nil), NewOperator("localhost:8081"),
+		"localhost:8080", testNow(),
+	)
 	model.Update(tea.WindowSizeMsg{Width: width, Height: height})
 
 	return model

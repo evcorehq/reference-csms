@@ -24,6 +24,15 @@ type quoteKey struct {
 // messagePanel shows a message with every field, and what the spec says
 // about it. For folded messages, it shows the first one.
 func (m *Model) messagePanel(shown turn, width, height int) string {
+	if shown.command != nil {
+		return m.scrolled(panel{
+			title:  shown.command.action,
+			note:   "section " + commandSection(shown.command.action),
+			border: m.colors.accent,
+			lines:  m.commandLines(shown.command, width-frameWidth),
+		}, width, height)
+	}
+
 	event := shown.events[0]
 	name := m.colors.summarize(event).name
 	spec := specOf(name)
@@ -48,13 +57,18 @@ func (m *Model) messagePanel(shown turn, width, height int) string {
 		)
 	}
 
-	hidden := max(0, len(lines)-(height-frameHeight))
-	m.talk.offset = min(m.talk.offset, hidden)
+	return m.scrolled(panel{
+		title: name, note: note, border: m.colors.accent, lines: lines,
+	}, width, height)
+}
 
-	return panel{
-		title: name, note: note, border: m.colors.accent,
-		lines: lines[m.talk.offset:],
-	}.render(&m.colors, width, height)
+// scrolled draws a panel from the line that the user scrolled to.
+func (m *Model) scrolled(drawn panel, width, height int) string {
+	hidden := max(0, len(drawn.lines)-(height-frameHeight))
+	m.talk.offset = min(m.talk.offset, hidden)
+	drawn.lines = drawn.lines[m.talk.offset:]
+
+	return drawn.render(&m.colors, width, height)
 }
 
 // decoded returns the fields of the request and of the answer.

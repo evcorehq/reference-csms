@@ -73,7 +73,9 @@ with the section names of Conventional Changelog. The project follows
   BootNotification, the open transaction, a graph of the meter values and the
   status history of each connector. Its Conversation screen draws the
   messages as a sequence diagram, with every field of the selected message
-  and what the spec says about it.
+  and what the spec says about it. Its command window sends an operation to a
+  Charge Point through the HTTP API (setting `OCPP_OPERATOR_API_ADDRESS`),
+  with a form for each operation of the Command API.
 
 ### Build System
 

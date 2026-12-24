@@ -26,6 +26,22 @@ type specEntry struct {
 	section, title string
 }
 
+// commandSection returns the section of an operation that the Central
+// System starts, or nothing when this program does not know it.
+func commandSection(action string) string {
+	return map[string]string{
+		"ChangeAvailability":     "5.2",
+		"ChangeConfiguration":    "5.3",
+		"ClearCache":             "5.4",
+		dataTransfer:             "5.6",
+		"GetConfiguration":       "5.8",
+		"RemoteStartTransaction": "5.11",
+		"RemoteStopTransaction":  "5.12",
+		"Reset":                  "5.14",
+		"UnlockConnector":        "5.18",
+	}[action]
+}
+
 // url returns the address of the section of the operation.
 func (e specEntry) url() string {
 	return specSite + strings.ReplaceAll(e.section, ".", "") + "-" +

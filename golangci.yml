@@ -109,6 +109,7 @@ linters:
             - charm.land/bubbles/v2
             - charm.land/bubbletea/v2
             - charm.land/glamour/v2
+            - charm.land/huh/v2
             - charm.land/lipgloss/v2
             # testdb for the integration tests: PostgreSQL 19 in
             # Testcontainers (ADR 0001, docs/testing.md section 5).

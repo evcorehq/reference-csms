@@ -44,17 +44,23 @@ func newTalkState() talkState {
 	}
 }
 
-// turn is one step of a conversation: a message, or the MeterValues that
-// are folded into one line.
+// turn is one step of a conversation: a message, the MeterValues that are
+// folded into one line, or a command.
 type turn struct {
-	events []*events.Event
+	// events is empty for a command.
+	events  []*events.Event
+	command *sentCommand
 	// run is the id of the run of MeterValues that the turn is part of, or
 	// empty.
 	run string
 }
 
-// id returns the id of the first event.
+// id returns the id of the command or of the first event.
 func (t turn) id() string {
+	if t.command != nil {
+		return t.command.id
+	}
+
 	return t.events[0].GetEventId()
 }
 
@@ -68,6 +74,31 @@ func (m *Model) turns() []turn {
 			return event.GetStationId() != m.selected
 		},
 	)
+
+	for _, sent := range m.commands {
+		if sent.station != m.selected {
+			continue
+		}
+
+		later := slices.IndexFunc(own, func(event *events.Event) bool {
+			return event.GetReceivedAt().AsTime().After(sent.sentAt)
+		})
+		if later < 0 {
+			later = len(own)
+		}
+
+		found = append(found, m.foldRuns(own[:later])...)
+		found = append(found, turn{events: nil, command: sent, run: ""})
+		own = own[later:]
+	}
+
+	return append(found, m.foldRuns(own)...)
+}
+
+// foldRuns returns the turns of events, with each run of MeterValues
+// folded.
+func (m *Model) foldRuns(own []*events.Event) []turn {
+	var found []turn
 
 	for start := 0; start < len(own); {
 		end := start + 1
@@ -102,9 +133,9 @@ func (m *Model) fold(run []*events.Event) []turn {
 	last := len(run) - 1
 
 	return []turn{
-		{events: run[:1], run: name},
-		{events: run[1:last], run: name},
-		{events: run[last:], run: name},
+		{events: run[:1], command: nil, run: name},
+		{events: run[1:last], command: nil, run: name},
+		{events: run[last:], command: nil, run: name},
 	}
 }
 
@@ -112,7 +143,9 @@ func (m *Model) fold(run []*events.Event) []turn {
 func single(run []*events.Event, name string) []turn {
 	found := make([]turn, len(run))
 	for index := range run {
-		found[index] = turn{events: run[index : index+1], run: name}
+		found[index] = turn{
+			events: run[index : index+1], command: nil, run: name,
+		}
 	}
 
 	return found
@@ -122,9 +155,12 @@ func single(run []*events.Event, name string) []turn {
 // that it is folded into. Without one, it is the newest turn.
 func (m *Model) selectedTurn(turns []turn) int {
 	found := slices.IndexFunc(turns, func(each turn) bool {
-		return slices.ContainsFunc(each.events, func(event *events.Event) bool {
+		holds := func(event *events.Event) bool {
 			return event.GetEventId() == m.talk.message
-		})
+		}
+
+		return each.id() == m.talk.message ||
+			slices.ContainsFunc(each.events, holds)
 	})
 	if found < 0 {
 		return len(turns) - 1
@@ -280,6 +316,10 @@ func (m *Model) lifelines(text string, lane int) string {
 // turnLines draws one turn: the request with what it says below it, and the
 // answer when it says something.
 func (m *Model) turnLines(shown turn, lane int) []string {
+	if shown.command != nil {
+		return m.sentLines(shown.command, lane)
+	}
+
 	first := shown.events[0]
 	moment := m.colors.faint.Render(
 		fit(clock(first.GetReceivedAt().AsTime()), timeWidth),
@@ -318,6 +358,34 @@ func (m *Model) turnLines(shown turn, lane int) []string {
 	}
 
 	return lines
+}
+
+// sentLines draws a command and its answer.
+func (m *Model) sentLines(sent *sentCommand, lane int) []string {
+	const mostLines = 3
+
+	side := paint(m.colors.line, "│")
+	lines := make([]string, 0, mostLines)
+	lines = append(
+		lines,
+		m.colors.faint.Render(fit(clock(sent.sentAt), timeWidth))+side+
+			paint(m.colors.accent, "◀"+centered(sent.action, "─", lane-3))+
+			side,
+		m.lifelines("  "+m.colors.faint.Render(clean(sent.request)), lane),
+	)
+
+	answer, ink := clean(sent.response), m.colors.available
+
+	switch {
+	case sent.took == 0:
+		return lines
+	case sent.problem != "":
+		answer, ink = "no .conf", m.colors.faulted
+	default:
+	}
+
+	return append(lines, strings.Repeat(" ", timeWidth)+side+
+		paint(ink, centered(answer, "╌", lane-3)+"▶")+side)
 }
 
 // centered returns text in the middle of a line of width cells.
