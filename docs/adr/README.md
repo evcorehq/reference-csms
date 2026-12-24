@@ -12,3 +12,4 @@ supersedes it, and set the old record's status to "Superseded by NNNN".
 | --- | --- | --- |
 | [0001](0001-testcontainers-for-integration-tests.md) | testcontainers-go for integration tests | Accepted |
 | [0002](0002-home-of-the-migration-runner.md) | Home of the migration runner | Proposal |
+| [0003](0003-terminal-ui-with-charm.md) | A terminal UI with the Charm libraries | Accepted |
