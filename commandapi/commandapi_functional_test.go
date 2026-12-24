@@ -284,7 +284,7 @@ func refusedRequests() map[string]refused {
 
 	return map[string]refused{
 		"unknown action": {
-			http.MethodPost, stationPath + "TriggerMessage", emptyJSON,
+			http.MethodPost, stationPath + "SetChargingProfile", emptyJSON,
 			http.StatusNotFound,
 		},
 		"no such route": {

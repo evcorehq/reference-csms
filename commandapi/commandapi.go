@@ -16,9 +16,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// maxBodyBytes is the largest request body the API reads. The largest Core
-// payload, RemoteStartTransaction with a charging profile of many periods,
-// stays well below 64 KiB.
+// maxBodyBytes is the largest request body the API reads. A SendLocalList of
+// 64 KiB holds some hundreds of idTags. An operator sends a longer list as
+// one Full update and then Differential updates.
 const maxBodyBytes = 64 << 10
 
 // stationIDField is the proto field of every request that holds the
@@ -93,15 +93,22 @@ func rpcs() map[string]rpc {
 	type client = command.CommandServiceClient
 
 	return map[string]rpc{
+		"CancelReservation":      newRPC(client.CancelReservation),
 		"ChangeAvailability":     newRPC(client.ChangeAvailability),
 		"ChangeConfiguration":    newRPC(client.ChangeConfiguration),
 		"ClearCache":             newRPC(client.ClearCache),
 		"DataTransfer":           newRPC(client.DataTransfer),
 		"GetConfiguration":       newRPC(client.GetConfiguration),
+		"GetDiagnostics":         newRPC(client.GetDiagnostics),
+		"GetLocalListVersion":    newRPC(client.GetLocalListVersion),
 		"RemoteStartTransaction": newRPC(client.RemoteStartTransaction),
 		"RemoteStopTransaction":  newRPC(client.RemoteStopTransaction),
+		"ReserveNow":             newRPC(client.ReserveNow),
 		"Reset":                  newRPC(client.Reset),
+		"SendLocalList":          newRPC(client.SendLocalList),
+		"TriggerMessage":         newRPC(client.TriggerMessage),
 		"UnlockConnector":        newRPC(client.UnlockConnector),
+		"UpdateFirmware":         newRPC(client.UpdateFirmware),
 	}
 }
 
