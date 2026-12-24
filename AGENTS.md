@@ -14,15 +14,15 @@ that the engine leaves to its CSMS, and nothing else:
 
 - It talks to the engine only through the APIs of
   [`ocppapi`](https://github.com/evcorehq/ocppapi): the Decider API (the
-  engine calls it), the Command API (it calls the engine). It imports no
-  other evcorehq piece and no OCPP primitive library. If a feature needs
-  more than `ocppapi` offers, the API is missing something: change
-  `ocppapi`, not this repository.
+  engine calls it), the Command API and the Events API (it calls the
+  engine). It imports no other evcorehq piece and no OCPP primitive library.
+  If a feature needs more than `ocppapi` offers, the API is missing
+  something: change `ocppapi`, not this repository.
 - OCPP-J, the station sockets and every OCPP rule belong to the engine and
   its libraries. Do not parse or build an OCPP message here.
 - Stations, their credentials and their protocol state belong to the
   engine, in [`ocpp`](https://github.com/evcorehq/ocpp). Do not store them
-  here.
+  here. The terminal UI keeps what the events report in memory only.
 - Test control (preparing data, triggering commands for a test) belongs to
   the control adapters in
   [`ocpp-conformance`](https://github.com/evcorehq/ocpp-conformance). This
@@ -35,6 +35,7 @@ that the engine leaves to its CSMS, and nothing else:
 | `cmd/reference-csms` | The program: reads the settings, runs the migrations, wires the parts. No logic |
 | `token` | Domain: the token table (`ID`, `Status`, `Token`), the `Store` port and `MemoryStore` |
 | `decider` | Domain: the business answers, from the token table |
+| `fleet` | The state of the Charge Points, in memory, rebuilt from the events of the engine. No SQL, no gRPC client and no Charm |
 | `postgres` | Adapter: `Migrate` and `TokenStore` on PostgreSQL 19, schema `reference_csms` |
 | `postgres/migrations` | Plain SQL migrations `NNNN_name.up.sql`, embedded, run in version order. A released file never changes |
 | `postgres/queries` | Hand-written SQL queries for sqlc |

@@ -44,6 +44,11 @@ with the section names of Conventional Changelog. The project follows
   operator API (`OCPP_OPERATOR_API_LISTEN_ADDRESS`), and reaches
   the engine on the new setting `OCPP_ENGINE_API_ADDRESS` (default
   `localhost:8080`).
+- Add package `fleet`: `Fleet` rebuilds the state of the Charge Points from
+  the events of the OCPP 1.6 Events API (connection, connectors, open
+  transactions, meter values), and `Log` keeps the last events, drops the
+  repeated ones and rebuilds an earlier state. The terminal UI of ADR 0003
+  shows it.
 
 ### Documentation
 
