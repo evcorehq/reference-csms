@@ -79,6 +79,7 @@ What runs today:
 | Decider service | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification Accepted (heartbeat interval 60 s), idTagInfo of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's `.req` payload: the nine Core operations the Central System sends, through the engine's OCPP 1.6 Command API; the answer is the station's `.conf` payload |
+| Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The program does not use it yet: it is for the terminal UI of [ADR 0003](docs/adr/0003-terminal-ui-with-charm.md) |
 
 The Decider in Go:
 
