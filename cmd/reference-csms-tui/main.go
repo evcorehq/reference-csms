@@ -10,6 +10,11 @@
 //	                   Optional. The engine's API, as host:port (gRPC, no
 //	                   TLS). The default is localhost:8080, the engine's
 //	                   own default.
+//	OCPP_OPERATOR_API_ADDRESS
+//	                   Optional. The HTTP API of the reference CSMS, as
+//	                   host:port, where the commands go. The default is
+//	                   localhost:8081, its own default. Without it, the
+//	                   screens still work.
 //	NO_COLOR           Optional. Any value turns the colors off. Every
 //	                   status also has a symbol and its name.
 //
@@ -18,6 +23,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -35,11 +41,18 @@ import (
 // exitFailure is the exit code when the program fails.
 const exitFailure = 1
 
-// envEngineAPIAddress is the environment variable with the engine's API.
-const envEngineAPIAddress = "OCPP_ENGINE_API_ADDRESS"
+// The environment variables that hold the settings.
+const (
+	envEngineAPIAddress   = "OCPP_ENGINE_API_ADDRESS"
+	envOperatorAPIAddress = "OCPP_OPERATOR_API_ADDRESS"
+)
 
-// defaultEngineAPIAddress is the engine's own default port on this host.
-const defaultEngineAPIAddress = "localhost:8080"
+// The defaults are the default ports of the engine and of the reference
+// CSMS, on this host.
+const (
+	defaultEngineAPIAddress   = "localhost:8080"
+	defaultOperatorAPIAddress = "localhost:8081"
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(
@@ -64,10 +77,10 @@ func run(
 	getenv func(string) string,
 	options ...tea.ProgramOption,
 ) error {
-	address := getenv(envEngineAPIAddress)
-	if address == "" {
-		address = defaultEngineAPIAddress
-	}
+	address := cmp.Or(getenv(envEngineAPIAddress), defaultEngineAPIAddress)
+	operator := tui.NewOperator(
+		cmp.Or(getenv(envOperatorAPIAddress), defaultOperatorAPIAddress),
+	)
 
 	engine, err := grpc.NewClient(
 		address,
@@ -86,7 +99,7 @@ func run(
 	go stream.Follow(streamCtx)
 
 	program := tea.NewProgram(
-		tui.NewModel(stream, address, time.Now()), options...,
+		tui.NewModel(stream, operator, address, time.Now()), options...,
 	)
 
 	go func() {

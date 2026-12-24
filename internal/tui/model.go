@@ -46,10 +46,11 @@ const (
 
 // Model is the Bubble Tea model of the TUI. Build it with [NewModel].
 type Model struct {
-	stream *Stream
-	engine string
-	log    *fleet.Log
-	now    time.Time
+	stream   *Stream
+	operator *Operator
+	engine   string
+	log      *fleet.Log
+	now      time.Time
 
 	link      linkState
 	linkError string
@@ -73,16 +74,28 @@ type Model struct {
 	quantity fleet.Quantity
 
 	talk talkState
+
+	// window is the open command window, or nil.
+	window *commandWindow
+	// commands holds the commands that this program sent, oldest first.
+	commands []*sentCommand
 }
 
-// NewModel returns the model that shows the events of stream. engine is the
-// address that the header names, and now is the time at the start.
-func NewModel(stream *Stream, engine string, now time.Time) *Model {
+// NewModel returns the model that shows the events of stream and sends
+// commands through operator. engine is the address that the header names,
+// and now is the time at the start.
+func NewModel(
+	stream *Stream,
+	operator *Operator,
+	engine string,
+	now time.Time,
+) *Model {
 	find := textinput.New()
 	find.Prompt = ""
 
 	model := &Model{
 		stream:    stream,
+		operator:  operator,
 		engine:    engine,
 		log:       fleet.NewLog(maxEvents),
 		now:       now,
@@ -99,6 +112,8 @@ func NewModel(stream *Stream, engine string, now time.Time) *Model {
 		connector: noConnector,
 		quantity:  anyQuantity(),
 		talk:      newTalkState(),
+		window:    nil,
+		commands:  nil,
 	}
 	model.setTheme(true)
 
@@ -142,7 +157,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setTheme(msg.IsDark())
 	case tea.KeyPressMsg:
 		return m, m.press(msg)
+	case answerMsg:
+		receiveAnswer(msg)
 	default:
+		return m, m.passOn(msg)
 	}
 
 	return m, nil
@@ -155,6 +173,23 @@ func (m *Model) View() tea.View {
 	view.WindowTitle = "reference CSMS"
 
 	return view
+}
+
+// passOn gives a message of a component, such as the blink of a cursor, to
+// the one that has the focus.
+func (m *Model) passOn(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+
+	switch {
+	case m.window != nil && m.window.form != nil:
+		return m.updateForm(msg)
+	case m.window != nil:
+		m.window.filter, cmd = m.window.filter.Update(msg)
+	default:
+		m.find, cmd = m.find.Update(msg)
+	}
+
+	return cmd
 }
 
 // receive adds events and selects the first station when none is selected.
@@ -195,6 +230,10 @@ func (m *Model) setTheme(isDark bool) {
 
 // press takes a key. While the find field has the focus, the keys go to it.
 func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
+	if m.window != nil {
+		return m.pressWindow(msg)
+	}
+
 	if m.find.Focused() {
 		return m.pressFind(msg)
 	}
@@ -202,12 +241,9 @@ func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case key.Matches(msg, m.keys.quit):
 		return tea.Quit
-	case key.Matches(msg, m.keys.fleet):
-		m.screen = fleetScreen
-	case key.Matches(msg, m.keys.station):
-		m.screen = stationScreen
-	case key.Matches(msg, m.keys.talk):
-		m.screen = conversationScreen
+	case key.Matches(msg, m.keys.command):
+		return m.openWindow()
+	case m.goTo(msg):
 	case m.screen == stationScreen:
 		m.pressStation(msg)
 	case m.screen == conversationScreen:
@@ -217,6 +253,22 @@ func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	return nil
+}
+
+// goTo changes the screen when the key has the number of one.
+func (m *Model) goTo(msg tea.KeyPressMsg) bool {
+	switch {
+	case key.Matches(msg, m.keys.fleet):
+		m.screen = fleetScreen
+	case key.Matches(msg, m.keys.station):
+		m.screen = stationScreen
+	case key.Matches(msg, m.keys.talk):
+		m.screen = conversationScreen
+	default:
+		return false
+	}
+
+	return true
 }
 
 // pressFleet takes a key of the Fleet screen.
@@ -271,11 +323,17 @@ func (m *Model) render() string {
 		)
 	}
 
-	return strings.Join([]string{
+	screen := strings.Join([]string{
 		m.header(),
 		m.body(m.width, m.height-barHeight-barHeight),
 		m.footer(),
 	}, "\n")
+
+	if m.window != nil {
+		return m.drawWindow(screen)
+	}
+
+	return screen
 }
 
 // body draws the screen between the header and the footer.
@@ -354,12 +412,12 @@ func (m *Model) footer() string {
 	case m.screen == stationScreen:
 		line += m.help.ShortHelpView([]key.Binding{
 			m.keys.turn, m.keys.connector, m.keys.measurand,
-			m.keys.open, m.keys.back, m.keys.quit,
+			m.keys.command, m.keys.open, m.keys.back, m.keys.quit,
 		})
 	case m.screen == conversationScreen:
 		line += m.help.ShortHelpView([]key.Binding{
 			m.keys.step, m.keys.turn, m.keys.fold, m.keys.newest,
-			m.keys.scroll, m.keys.back, m.keys.quit,
+			m.keys.scroll, m.keys.command, m.keys.back, m.keys.quit,
 		})
 	case m.find.Value() != "":
 		line += m.help.ShortHelpView([]key.Binding{
@@ -369,7 +427,8 @@ func (m *Model) footer() string {
 			m.colors.strong.Render(clean(m.find.Value()))
 	default:
 		line += m.help.ShortHelpView([]key.Binding{
-			m.keys.move, m.keys.open, m.keys.find, m.keys.quit,
+			m.keys.move, m.keys.open, m.keys.command, m.keys.find,
+			m.keys.quit,
 		})
 	}
 
