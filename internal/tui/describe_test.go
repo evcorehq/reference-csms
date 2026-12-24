@@ -42,7 +42,7 @@ func TestSummarizeStation(t *testing.T) {
 			"Disconnected", "close code 1001   going away",
 		},
 		{
-			booted("Evcore", "AC-22"),
+			booted(),
 			"BootNotification", "Evcore AC-22   Accepted",
 		},
 		{

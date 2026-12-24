@@ -66,7 +66,9 @@ with the section names of Conventional Changelog. The project follows
   (setting `OCPP_ENGINE_API_ADDRESS`). Its Fleet screen shows the Charge
   Points, their connectors, the power of the fleet and the newest events. It
   follows the engine's Events API and goes on after the last event when the
-  stream breaks.
+  stream breaks. Its Station screen shows one Charge Point: its
+  BootNotification, the open transaction, a graph of the meter values and the
+  status history of each connector.
 
 ### Build System
 

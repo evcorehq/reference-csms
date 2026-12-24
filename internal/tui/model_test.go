@@ -74,6 +74,7 @@ func press(model *Model, keys ...string) {
 	special := map[string]rune{
 		"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft,
 		"right": tea.KeyRight, "enter": tea.KeyEnter, "esc": tea.KeyEscape,
+		"tab": tea.KeyTab,
 	}
 
 	for _, name := range keys {
@@ -115,11 +116,11 @@ func disconnected(code uint32, reason string) *events.Event {
 	}}
 }
 
-func booted(vendor, model string) *events.Event {
+func booted() *events.Event {
 	return &events.Event{Body: &events.Event_BootNotification{
 		BootNotification: &events.BootNotification{
-			ChargePointVendor: vendor,
-			ChargePointModel:  model,
+			ChargePointVendor: "Evcore",
+			ChargePointModel:  "AC-22",
 			Status: types.
 				RegistrationStatus_REGISTRATION_STATUS_ACCEPTED,
 		},
@@ -192,7 +193,7 @@ const (
 func sendFleet(model *Model) {
 	send(
 		model, "CP001",
-		connected(), booted("Evcore", "AC-22"),
+		connected(), booted(),
 		reported(0, available, noError),
 		reported(1, charging, noError), started(1, 4182, "CARD-7"),
 		metered(1, 4182, "11.04", "64"),
@@ -233,6 +234,8 @@ func TestFleetScreenSizes(t *testing.T) {
 			model := newTestModel(width, height)
 			screen(t, model)
 			sendFleet(model)
+			screen(t, model)
+			press(model, "enter")
 			screen(t, model)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
 	"github.com/evcorehq/reference-csms/fleet"
 )
@@ -94,9 +95,9 @@ func (m *Model) cardColumns() int {
 	return max(1, m.width/cardMinWidth)
 }
 
-// fleetScreen draws the overview, a card for each station and the newest
+// drawFleet draws the overview, a card for each station and the newest
 // events.
-func (m *Model) fleetScreen(width, height int) string {
+func (m *Model) drawFleet(width, height int) string {
 	stations := m.visibleStations()
 	overview := lipgloss.JoinHorizontal(
 		lipgloss.Top,
@@ -197,11 +198,7 @@ func (m *Model) nowPanel() panel {
 	sum := count(m.log.Now().Stations())
 
 	line := func(name, value string, ink color.Color) string {
-		return spread(
-			m.colors.faint.Render(name),
-			paintBold(ink, value),
-			nowWidth-frameWidth,
-		)
+		return m.fact(name, paintBold(ink, value), nowWidth)
 	}
 
 	faultedInk := m.colors.text
@@ -230,6 +227,11 @@ func (m *Model) nowPanel() panel {
 			line("Power", kilowatts(sum.power), m.colors.text),
 		},
 	}
+}
+
+// fact returns a line of a panel of the given width: a name and its value.
+func (m *Model) fact(name, value string, panelWidth int) string {
+	return spread(m.colors.faint.Render(name), value, panelWidth-frameWidth)
 }
 
 // powerPanel draws the power of the fleet over the last 30 minutes.
@@ -484,19 +486,26 @@ func (m *Model) eventsPanel(height int) panel {
 			break
 		}
 
-		told := m.colors.summarize(event)
-		lines = append(lines, strings.Join([]string{
-			m.colors.faint.Render(clock(event.GetReceivedAt().AsTime())),
+		lines = append(lines, m.eventLine(
+			event,
 			m.colors.strong.Render(
 				fit(clean(event.GetStationId()), stationWidth),
-			),
-			paint(told.ink, fit(told.name, eventNameWidth)),
-			m.colors.plain.Render(told.text()),
-		}, "  "))
+			)+"  ",
+		))
 	}
 
 	return panel{
 		title: "Events", note: "newest first",
 		border: m.colors.line, lines: lines,
 	}
+}
+
+// eventLine returns an event in one line. subject stands behind the time.
+func (m *Model) eventLine(event *events.Event, subject string) string {
+	told := m.colors.summarize(event)
+
+	return m.colors.faint.Render(clock(event.GetReceivedAt().AsTime())) +
+		"  " + subject +
+		paint(told.ink, fit(told.name, eventNameWidth)) +
+		"  " + m.colors.plain.Render(told.text())
 }

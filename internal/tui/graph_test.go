@@ -61,6 +61,7 @@ func TestAxisTop(t *testing.T) {
 		{58400, 60000},
 		{60000, 60000},
 		{7100, 8000},
+		{11040, 12000},
 		{8100, 10000},
 		{99000, 100000},
 	}
@@ -72,8 +73,8 @@ func TestAxisTop(t *testing.T) {
 		}
 	}
 
-	if axisDecimals(0.5) != 1 || axisDecimals(60) != 0 {
-		t.Error("axisDecimals: want 1 below 1 and 0 from there on")
+	if axisDecimals(1.2) != 1 || axisDecimals(60) != 0 {
+		t.Error("axisDecimals: want 1 for 1.2 and 0 for 60")
 	}
 }
 
