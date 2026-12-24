@@ -62,6 +62,43 @@ func (t *theme) summarize(event *events.Event) summary {
 			ink:   t.text,
 		}
 	default:
+		return t.summarizeProgress(event)
+	}
+}
+
+// summarizeProgress returns an event about an upload of diagnostics or an
+// update of the firmware.
+func (t *theme) summarizeProgress(event *events.Event) summary {
+	switch body := event.GetBody().(type) {
+	case *events.Event_DiagnosticsStatusNotification:
+		status := body.DiagnosticsStatusNotification.GetStatus()
+
+		return summary{
+			name:  diagnosticsStatus,
+			parts: present(specName(status)),
+			reply: nil,
+			ink: t.progress(
+				status == events.DiagnosticsStatus_DIAGNOSTICS_STATUS_UPLOADED,
+				status == events.
+					DiagnosticsStatus_DIAGNOSTICS_STATUS_UPLOAD_FAILED,
+			),
+		}
+	case *events.Event_FirmwareStatusNotification:
+		status := body.FirmwareStatusNotification.GetStatus()
+
+		return summary{
+			name:  firmwareStatus,
+			parts: present(specName(status)),
+			reply: nil,
+			ink: t.progress(
+				status == events.FirmwareStatus_FIRMWARE_STATUS_INSTALLED,
+				status == events.
+					FirmwareStatus_FIRMWARE_STATUS_DOWNLOAD_FAILED ||
+					status == events.
+						FirmwareStatus_FIRMWARE_STATUS_INSTALLATION_FAILED,
+			),
+		}
+	default:
 		return summary{
 			name: "Unknown event", parts: nil, reply: nil, ink: t.dim,
 		}
@@ -224,6 +261,19 @@ func sampledText(sampled *types.SampledValue) string {
 	}
 
 	return value + " " + unit
+}
+
+// progress returns the color of work that is done, that failed or that goes
+// on.
+func (t *theme) progress(isDone, hasFailed bool) color.Color {
+	switch {
+	case isDone:
+		return t.available
+	case hasFailed:
+		return t.faulted
+	default:
+		return t.waiting
+	}
 }
 
 // authorization returns the color of an AuthorizationStatus.

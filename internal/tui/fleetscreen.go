@@ -25,7 +25,8 @@ const (
 	eventsMinHeight = 6
 	// axisWidth is the width of the labels beside a graph.
 	axisWidth = 5
-	// eventNameWidth fits StatusNotification, the longest event name.
+	// eventNameWidth fits StatusNotification. The two longer names are rare,
+	// so they push the text behind them.
 	eventNameWidth = 20
 	stationWidth   = 12
 	// connectorIndent is where the status starts in a connector line.
@@ -503,9 +504,10 @@ func (m *Model) eventsPanel(height int) panel {
 // eventLine returns an event in one line. subject stands behind the time.
 func (m *Model) eventLine(event *events.Event, subject string) string {
 	told := m.colors.summarize(event)
+	nameWidth := max(eventNameWidth, len(told.name))
 
 	return m.colors.faint.Render(clock(event.GetReceivedAt().AsTime())) +
 		"  " + subject +
-		paint(told.ink, fit(told.name, eventNameWidth)) +
+		paint(told.ink, fit(told.name, nameWidth)) +
 		"  " + m.colors.plain.Render(told.text())
 }

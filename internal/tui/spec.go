@@ -13,6 +13,8 @@ const (
 	meterValues        = "MeterValues"
 	stopTransaction    = "StopTransaction"
 	dataTransfer       = "DataTransfer"
+	diagnosticsStatus  = "DiagnosticsStatusNotification"
+	firmwareStatus     = "FirmwareStatusNotification"
 )
 
 // specSite is the OCPP 1.6 spec with an anchor for each section.
@@ -30,15 +32,22 @@ type specEntry struct {
 // System starts, or nothing when this program does not know it.
 func commandSection(action string) string {
 	return map[string]string{
+		"CancelReservation":      "5.1",
 		"ChangeAvailability":     "5.2",
 		"ChangeConfiguration":    "5.3",
 		"ClearCache":             "5.4",
 		dataTransfer:             "5.6",
 		"GetConfiguration":       "5.8",
+		"GetDiagnostics":         "5.9",
+		"GetLocalListVersion":    "5.10",
 		"RemoteStartTransaction": "5.11",
 		"RemoteStopTransaction":  "5.12",
+		"ReserveNow":             "5.13",
 		"Reset":                  "5.14",
+		"SendLocalList":          "5.15",
+		"TriggerMessage":         "5.17",
 		"UnlockConnector":        "5.18",
+		"UpdateFirmware":         "5.19",
 	}[action]
 }
 
@@ -58,6 +67,12 @@ func specOf(message string) specEntry {
 		meterValues:        {"6.31", "4.7", "Meter Values"},
 		stopTransaction:    {"6.49", "4.10", "Stop Transaction"},
 		dataTransfer:       {"6.15", "4.3", "Data Transfer"},
+		diagnosticsStatus: {
+			"6.17", "4.4", "Diagnostics Status Notification",
+		},
+		firmwareStatus: {
+			"6.19", "4.5", "Firmware Status Notification",
+		},
 	}[message]
 }
 
@@ -99,6 +114,18 @@ function not supported by OCPP, it SHALL use the DataTransfer.req PDU.
 If the recipient of the request has no implementation for the specific
 vendorId it SHALL return a status ‘UnknownVendor’ and the data element SHALL
 not be present.`,
+		diagnosticsStatus: `
+The Charge Point SHALL send a DiagnosticsStatusNotification.req PDU to
+inform the Central System that the upload of diagnostics is busy or has
+finished successfully or failed. The Charge Point SHALL only send the status
+Idle after receipt of a TriggerMessage for a Diagnostics Status
+Notification, when it is not busy uploading diagnostics.`,
+		firmwareStatus: `
+The Charge Point SHALL send a FirmwareStatusNotification.req PDU for
+informing the Central System about the progress of the downloading and
+installation of a firmware update. The Charge Point SHALL only send the
+status Idle after receipt of a TriggerMessage for a Firmware Status
+Notification, when it is not busy downloading/installing firmware.`,
 	}[message]
 }
 

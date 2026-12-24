@@ -75,7 +75,8 @@ with the section names of Conventional Changelog. The project follows
   messages as a sequence diagram, with every field of the selected message
   and what the spec says about it. Its command window sends an operation to a
   Charge Point through the HTTP API (setting `OCPP_OPERATOR_API_ADDRESS`),
-  with a form for each operation of the Command API.
+  with a form for each operation of the Command API. The
+  screens also show the progress of diagnostics uploads and firmware updates.
 
 ### Build System
 

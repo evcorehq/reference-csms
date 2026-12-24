@@ -252,6 +252,6 @@ func TestKnownValues(t *testing.T) {
 	press(small, ":")
 	wantTexts(t, small, "Waiting for the first Charge Point.")
 	send(small, "CP001", connected())
-	press(small, ":", "enter")
+	press(small, ":", "a", "v", "a", "enter")
 	wantTexts(t, small, "ChangeAvailability", `"type": "Inoperative"`)
 }

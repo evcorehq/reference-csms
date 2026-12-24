@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/evcorehq/ocppapi/ocpp16/command"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -16,6 +17,8 @@ import (
 var (
 	errNotInteger = errors.New("not an integer of 32 bits")
 	errNotObject  = errors.New("not a JSON object")
+	errNotArray   = errors.New("not a JSON array")
+	errNotTime    = errors.New("not a dateTime such as 2027-01-31T08:00:00Z")
 )
 
 // operations returns the operations that the Central System starts, by
@@ -67,7 +70,26 @@ func (p *parameter) name() string {
 
 // isOptional tells that the payload may leave the field out.
 func (p *parameter) isOptional() bool {
-	return p.field.HasPresence() || p.field.IsList()
+	return (p.field.HasPresence() || p.field.IsList()) &&
+		!isRequiredTime(p.name())
+}
+
+// isRequiredTime names the fields that hold a dateTime and are required
+// (OCPP 1.6, sections 6.37 and 6.55). A message in a proto can always be
+// absent, so the Command API does not tell.
+func isRequiredTime(name string) bool {
+	return name == "expiryDate" || name == "retrieveDate"
+}
+
+// isTime tells that the field is a dateTime.
+func (p *parameter) isTime() bool {
+	return p.field.Kind() == protoreflect.MessageKind &&
+		p.field.Message().FullName() == "google.protobuf.Timestamp"
+}
+
+// isArray tells that the field is a list of objects.
+func (p *parameter) isArray() bool {
+	return p.field.Kind() == protoreflect.MessageKind && p.field.IsList()
 }
 
 // hint returns what the field takes.
@@ -86,8 +108,14 @@ func (p *parameter) hint() string {
 		hint = "text"
 	}
 
-	if p.field.IsList() {
+	switch {
+	case p.isTime():
+		hint = "dateTime"
+	case p.isArray():
+		hint = "JSON array"
+	case p.field.IsList():
 		hint = "a comma between items"
+	default:
 	}
 
 	if p.isOptional() {
@@ -121,11 +149,14 @@ func (p *parameter) check(text string) error {
 		return nil
 	}
 
-	//nolint:exhaustive // any text is right for the other kinds
-	switch p.field.Kind() {
-	case protoreflect.Int32Kind:
+	switch {
+	case p.field.Kind() == protoreflect.Int32Kind:
 		return checkInteger(text)
-	case protoreflect.MessageKind:
+	case p.isTime():
+		return checkTime(text)
+	case p.isArray():
+		return checkArray(text)
+	case p.field.Kind() == protoreflect.MessageKind:
 		return checkObject(text)
 	default:
 		return nil
@@ -152,12 +183,37 @@ func checkObject(text string) error {
 	return nil
 }
 
+func checkArray(text string) error {
+	var array []map[string]any
+
+	err := json.Unmarshal([]byte(text), &array)
+	if err != nil || array == nil {
+		return errNotArray
+	}
+
+	return nil
+}
+
+func checkTime(text string) error {
+	_, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		return errNotTime
+	}
+
+	return nil
+}
+
 // json returns the value as JSON. A number that the user did not enter yet
 // is null.
 func (p *parameter) json() string {
 	switch {
 	case p.text == "" && p.field.Kind() == protoreflect.Int32Kind:
 		return "null"
+	case p.isTime():
+		return quoted(p.text)
+	case p.field.Kind() == protoreflect.Int32Kind,
+		p.field.Kind() == protoreflect.MessageKind:
+		return p.text
 	case p.field.IsList():
 		items := strings.Split(p.text, ",")
 		for index, item := range items {
@@ -165,9 +221,6 @@ func (p *parameter) json() string {
 		}
 
 		return "[" + strings.Join(items, ",") + "]"
-	case p.field.Kind() == protoreflect.Int32Kind,
-		p.field.Kind() == protoreflect.MessageKind:
-		return p.text
 	default:
 		return quoted(p.text)
 	}
