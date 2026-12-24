@@ -19,7 +19,7 @@ import (
 //     value is RESET_TYPE_HARD or UNLOCK_STATUS_UNLOCK_FAILED. The spec's
 //     form is the words of the proto name after its prefix, each with an
 //     upper case first letter. That holds for every enumeration of the
-//     nine Core operations; a dotted value such as
+//     operations of this API; a dotted value such as
 //     Energy.Active.Import.Register would need a table.
 //   - Decimals. The spec writes a decimal as a JSON number; the Command API
 //     keeps it as a string, so no digit is lost.
@@ -251,8 +251,7 @@ func enumName(enum protoreflect.EnumDescriptor, text string) string {
 // specEnum returns the spec's form of the proto enum value name: each word
 // of the name after the prefix, with its first letter in upper case and
 // the rest in lower case. RESET_STATUS_REJECTED is Rejected and
-// UNLOCK_STATUS_UNLOCK_FAILED is UnlockFailed, as in the Core
-// confirmations.
+// UNLOCK_STATUS_UNLOCK_FAILED is UnlockFailed, as in the confirmations.
 func specEnum(enum protoreflect.EnumDescriptor, name string) string {
 	words := strings.Split(strings.TrimPrefix(name, enumPrefix(enum)), "_")
 

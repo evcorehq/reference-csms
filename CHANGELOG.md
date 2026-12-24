@@ -19,6 +19,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Package `commandapi`: the operator can send CancelReservation,
+  GetDiagnostics, GetLocalListVersion, ReserveNow, SendLocalList,
+  TriggerMessage and UpdateFirmware too.
 - Add the token table: `token.ID`, `token.Status` (Accepted, Blocked,
   Expired, Invalid), `token.Token`, the `token.Store` port and
   `token.MemoryStore`. IDs are printable ASCII and case insensitive, as

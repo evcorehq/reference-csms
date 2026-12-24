@@ -10,13 +10,15 @@
 //	POST /stations/{id}/commands/{action}
 //
 // id is the Charge Point identity, percent-encoded. action is the name the
-// spec gives the operation, one of the nine of the Core profile that the
-// Central System sends (OCPP 1.6 chapter 5): ChangeAvailability,
-// ChangeConfiguration, ClearCache, DataTransfer, GetConfiguration,
-// RemoteStartTransaction, RemoteStopTransaction, Reset and
-// UnlockConnector. The body is the JSON payload of the action's .req
-// message, written as the spec writes it, and the answer is the payload of
-// the .conf message that the Charge Point sent:
+// spec gives the operation, one of those that the Central System sends (OCPP
+// 1.6 chapter 5), except the three of the Smart Charging profile:
+// CancelReservation, ChangeAvailability, ChangeConfiguration, ClearCache,
+// DataTransfer, GetConfiguration, GetDiagnostics, GetLocalListVersion,
+// RemoteStartTransaction, RemoteStopTransaction, ReserveNow, Reset,
+// SendLocalList, TriggerMessage, UnlockConnector and UpdateFirmware. The
+// body is the JSON payload of the action's .req message, written as the
+// spec writes it, and the answer is the payload of the .conf message that
+// the Charge Point sent:
 //
 //	POST /stations/CP001/commands/Reset
 //	{"type": "Soft"}
