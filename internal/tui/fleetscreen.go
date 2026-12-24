@@ -43,7 +43,7 @@ func (m *Model) visibleStations() []*fleet.Station {
 	wanted := strings.ToLower(m.find.Value())
 
 	return slices.DeleteFunc(
-		slices.Clone(m.log.Now().Stations()),
+		slices.Clone(m.state().Stations()),
 		func(station *fleet.Station) bool {
 			return !strings.Contains(strings.ToLower(station.ID), wanted)
 		},
@@ -196,7 +196,7 @@ func (t *totals) add(connector *fleet.Connector) {
 
 // nowPanel returns the numbers of the whole fleet.
 func (m *Model) nowPanel() panel {
-	sum := count(m.log.Now().Stations())
+	sum := count(m.state().Stations())
 
 	line := func(name, value string, ink color.Color) string {
 		return m.fact(name, paintBold(ink, value), nowWidth)
@@ -225,7 +225,11 @@ func (m *Model) nowPanel() panel {
 				m.colors.text,
 			),
 			line("Faulted", strconv.Itoa(sum.faulted), faultedInk),
-			line("Power", kilowatts(sum.power), m.colors.text),
+			line(
+				"Power",
+				kilowatts(m.motion.at(fleetPower, sum.power)),
+				m.colors.text,
+			),
 		},
 	}
 }
@@ -239,8 +243,8 @@ func (m *Model) fact(name, value string, panelWidth int) string {
 func (m *Model) powerPanel(width int) string {
 	columns := width - frameWidth - axisWidth
 	values := resample(
-		m.log.Now().Power(),
-		m.now.Add(-fleetPowerWindow), m.now,
+		m.state().Power(),
+		m.moment().Add(-fleetPowerWindow), m.moment(),
 		columns*dotColumns,
 	)
 	top := axisTop(values)
@@ -311,7 +315,7 @@ func (m *Model) card(station *fleet.Station, width int) string {
 	drawn := panel{
 		title:  clean(station.ID),
 		note:   modelName(station, width),
-		border: m.colors.line,
+		border: m.motion.flash(station.ID, m.colors.line),
 		lines:  m.disconnectedLines(station),
 	}
 
@@ -327,8 +331,8 @@ func (m *Model) card(station *fleet.Station, width int) string {
 		return drawn.render(&m.colors, width, cardHeight)
 	}
 
-	if drawn.border == m.colors.line {
-		drawn.border = m.colors.accent
+	if !station.Connected || !hasFault(station) {
+		drawn.border = m.motion.flash(station.ID, m.colors.accent)
 	}
 
 	return highlight(
@@ -343,7 +347,9 @@ func modelName(station *fleet.Station, width int) string {
 	const around = 9
 
 	model := clean(station.Boot.GetChargePointModel())
-	full := clean(station.Boot.GetChargePointVendor()) + " " + model
+	full := strings.TrimSpace(
+		clean(station.Boot.GetChargePointVendor()) + " " + model,
+	)
 
 	if lipgloss.Width(station.ID+full)+around > width {
 		return model
@@ -371,7 +377,7 @@ func (m *Model) disconnectedLines(station *fleet.Station) []string {
 		lines = append(lines, m.colors.faint.Render(
 			"close code "+
 				strconv.FormatUint(uint64(station.Closed.GetCode()), 10)+
-				", "+ago(station.ConnectionAt, m.now),
+				", "+ago(station.ConnectionAt, m.moment()),
 		))
 	}
 
@@ -396,7 +402,8 @@ func (m *Model) connectorLines(station *fleet.Station, width int) []string {
 		long = append(long, line)
 
 		if charge, known := connector.StateOfCharge(); known {
-			long = append(long, m.chargeLine(connector, charge, width))
+			moving := m.motion.at(chargeOf(station, connector), charge)
+			long = append(long, m.chargeLine(connector, moving, width))
 		}
 	}
 
@@ -482,7 +489,7 @@ func (m *Model) chargeLine(
 func (m *Model) eventsPanel(height int) panel {
 	lines := make([]string, 0, height)
 
-	for _, event := range slices.Backward(m.log.Events()) {
+	for _, event := range slices.Backward(m.events()) {
 		if len(lines) == height-frameHeight {
 			break
 		}

@@ -21,6 +21,10 @@ type keyMap struct {
 	command key.Binding
 	// The keys of the Tokens screen. accept works on every screen.
 	tokens, add, change, remove, accept key.Binding
+	// The keys of a replay. pause also starts one.
+	pause, earlier, later, minuteBack, minuteOn, speed, live key.Binding
+	// help opens the window with the keys.
+	help key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -62,5 +66,15 @@ func newKeyMap() keyMap {
 		change: bind("enter", "change", "enter"),
 		remove: bind("d", "delete", "d", "delete"),
 		accept: bind("a", "accept idTag", "a"),
+
+		pause:      bind("space", "replay", "space"),
+		earlier:    bind("[", "event before", "["),
+		later:      bind("]", "event after", "]"),
+		minuteBack: bind("{", "minute before", "{"),
+		minuteOn:   bind("}", "minute after", "}"),
+		speed:      bind("s", "speed", "s"),
+		live:       bind("L", "back to live", "L"),
+
+		help: bind("?", "help", "?"),
 	}
 }

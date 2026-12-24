@@ -77,7 +77,7 @@ func press(model *Model, keys ...string) {
 	special := map[string]rune{
 		"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft,
 		"right": tea.KeyRight, "enter": tea.KeyEnter, "esc": tea.KeyEscape,
-		"tab": tea.KeyTab, "end": tea.KeyEnd,
+		"tab": tea.KeyTab, "end": tea.KeyEnd, "space": tea.KeySpace,
 		"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown,
 	}
 

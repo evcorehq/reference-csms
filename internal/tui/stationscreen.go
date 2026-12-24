@@ -64,7 +64,7 @@ func (m *Model) turnStation(step int) {
 
 // nextConnector shows the next connector of the selected station.
 func (m *Model) nextConnector() {
-	station, known := m.log.Now().Station(m.selected)
+	station, known := m.state().Station(m.selected)
 	if !known {
 		return
 	}
@@ -81,7 +81,7 @@ func (m *Model) nextConnector() {
 
 // nextQuantity shows the next quantity of the shown connector.
 func (m *Model) nextQuantity() {
-	station, known := m.log.Now().Station(m.selected)
+	station, known := m.state().Station(m.selected)
 	if !known {
 		return
 	}
@@ -265,7 +265,7 @@ func (m *Model) transactionPanel(
 	lines := []string{
 		fact("idTag", clean(start.GetIdTag())),
 		fact("Started", clock(startedAt)),
-		fact("Duration", lasted(m.now.Sub(startedAt))),
+		fact("Duration", lasted(m.moment().Sub(startedAt))),
 	}
 
 	energy, metered := connector.Energy()
@@ -321,7 +321,7 @@ func (m *Model) quantityPanel(
 		return drawn.render(&m.colors, width, height)
 	}
 
-	from := m.now.Add(-idleWindow)
+	from := m.moment().Add(-idleWindow)
 	if connector.Transaction != nil {
 		from = connector.Transaction.Start.GetTimestamp().AsTime()
 	}
@@ -336,7 +336,7 @@ func (m *Model) quantityPanel(
 			graphData{
 				samples:  connector.Samples(quantity),
 				from:     from,
-				until:    m.now,
+				until:    m.moment(),
 				scale:    scale,
 				register: isRegister(quantity.Measurand),
 			},
@@ -517,7 +517,7 @@ func (m *Model) statusPanel(
 	const labelWidth = 2
 
 	connectors := station.Connectors()
-	window := statusWindow(connectors, m.now)
+	window := statusWindow(connectors, m.moment())
 	first := max(0, slices.Index(connectors, shown)-rows+1)
 	columns := width - frameWidth - labelWidth
 	lines := make([]string, 0, rows+1)
@@ -539,7 +539,7 @@ func (m *Model) statusPanel(
 
 	lines = append(lines, strings.Repeat(" ", labelWidth)+
 		m.colors.faint.Render(
-			timeAxis(m.now.Add(-window), m.now, columns),
+			timeAxis(m.moment().Add(-window), m.moment(), columns),
 		))
 
 	return panel{
@@ -557,7 +557,7 @@ func (m *Model) statusBar(
 ) string {
 	var line strings.Builder
 
-	from := m.now.Add(-window)
+	from := m.moment().Add(-window)
 	column := func(moment time.Time) int {
 		share := float64(moment.Sub(from)) / float64(window)
 
@@ -593,7 +593,7 @@ func (m *Model) statusBar(
 func (m *Model) stationEvents(station *fleet.Station, height int) panel {
 	lines := make([]string, 0, height)
 
-	for _, event := range slices.Backward(m.log.Events()) {
+	for _, event := range slices.Backward(m.events()) {
 		if len(lines) == height-frameHeight {
 			break
 		}

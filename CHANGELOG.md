@@ -78,7 +78,8 @@ with the section names of Conventional Changelog. The project follows
   with a form for each operation of the Command API. Its Tokens screen
   changes the token table through the same API, and accepts the idTag of a
   refused transaction with one key. The screens also show the progress of
-  diagnostics uploads and firmware updates.
+  diagnostics uploads and firmware updates. A replay takes every screen back
+  in time and plays on from there.
 
 ### Build System
 

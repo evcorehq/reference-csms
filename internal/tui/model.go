@@ -19,6 +19,8 @@ const (
 	// minWidth and minHeight are the smallest terminal the screens fit.
 	minWidth  = 80
 	minHeight = 24
+	// newEventAge is how old an event is that still flashes its card.
+	newEventAge = 5 * time.Second
 	// barHeight is the height of the header and of the footer.
 	barHeight = 1
 )
@@ -51,7 +53,10 @@ type Model struct {
 	operator *Operator
 	engine   string
 	log      *fleet.Log
-	now      time.Time
+	// replay is the moment of the past that the screens show, or nil.
+	replay *replay
+	motion motion
+	now    time.Time
 
 	link      linkState
 	linkError string
@@ -82,6 +87,9 @@ type Model struct {
 	commands []*sentCommand
 
 	tokens tokenState
+
+	// showsHelp tells that the window with the keys is open.
+	showsHelp bool
 }
 
 // NewModel returns the model that shows the events of stream and sends
@@ -101,6 +109,8 @@ func NewModel(
 		operator:  operator,
 		engine:    engine,
 		log:       fleet.NewLog(maxEvents),
+		replay:    nil,
+		motion:    newMotion(),
 		now:       now,
 		link:      linkOpening,
 		linkError: "",
@@ -118,6 +128,7 @@ func NewModel(
 		window:    nil,
 		commands:  nil,
 		tokens:    newTokenState(),
+		showsHelp: false,
 	}
 	model.setTheme(true)
 
@@ -142,36 +153,9 @@ func tick() tea.Cmd {
 //
 //nolint:ireturn // tea.Model asks for this signature
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case eventsMsg:
-		m.receive(msg)
+	cmd := m.take(msg)
 
-		return m, m.stream.next
-	case linkMsg:
-		m.setLink(msg.problem)
-
-		return m, m.stream.next
-	case tickMsg:
-		m.now = time.Time(msg)
-
-		return m, tea.Batch(tick(), m.refreshTokens())
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-	case tea.BackgroundColorMsg:
-		m.setTheme(msg.IsDark())
-	case tea.KeyPressMsg:
-		cmd := m.press(msg)
-
-		return m, tea.Batch(cmd, m.refreshTokens())
-	case answerMsg:
-		receiveAnswer(msg)
-	case tokensMsg:
-		m.receiveTokens(msg)
-	default:
-		return m, m.passOn(msg)
-	}
-
-	return m, nil
+	return m, tea.Batch(cmd, m.animate())
 }
 
 // View draws the screen.
@@ -181,6 +165,54 @@ func (m *Model) View() tea.View {
 	view.WindowTitle = "reference CSMS"
 
 	return view
+}
+
+// take changes the model for one message.
+func (m *Model) take(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case eventsMsg:
+		m.receive(msg)
+
+		return m.stream.next
+	case linkMsg:
+		m.setLink(msg.problem)
+
+		return m.stream.next
+	case tickMsg:
+		m.now = time.Time(msg)
+
+		return tea.Batch(tick(), m.refreshTokens())
+	case frameMsg:
+		m.motion.step()
+	case playMsg:
+		return m.play(msg)
+	case answerMsg:
+		receiveAnswer(msg)
+	case tokensMsg:
+		m.receiveTokens(msg)
+	default:
+		return m.takeInput(msg)
+	}
+
+	return nil
+}
+
+// takeInput changes the model for a message of the terminal.
+func (m *Model) takeInput(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case tea.BackgroundColorMsg:
+		m.setTheme(msg.IsDark())
+	case tea.KeyPressMsg:
+		cmd := m.press(msg)
+
+		return tea.Batch(cmd, m.refreshTokens())
+	default:
+		return m.passOn(msg)
+	}
+
+	return nil
 }
 
 // passOn gives a message of a component, such as the blink of a cursor, to
@@ -205,10 +237,19 @@ func (m *Model) passOn(msg tea.Msg) tea.Cmd {
 // receive adds events and selects the first station when none is selected.
 func (m *Model) receive(batch eventsMsg) {
 	for _, event := range batch {
-		m.log.Append(event)
+		if m.log.Append(event) && m.replay == nil &&
+			m.now.Sub(event.GetReceivedAt().AsTime()) < newEventAge {
+			m.flash(event)
+		}
 	}
 
-	m.keepSelection()
+	if m.replay == nil {
+		m.keepSelection()
+
+		return
+	}
+
+	m.followLog()
 }
 
 // setLink records that the stream opened or broke.
@@ -240,19 +281,24 @@ func (m *Model) setTheme(isDark bool) {
 
 // press takes a key. While the find field has the focus, the keys go to it.
 func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
-	if m.window != nil {
-		return m.pressWindow(msg)
-	}
-
-	if m.tokens.form != nil {
-		return m.pressTokenForm(msg)
-	}
-
-	if m.find.Focused() {
-		return m.pressFind(msg)
-	}
-
 	switch {
+	case m.window != nil:
+		return m.pressWindow(msg)
+	case m.tokens.form != nil:
+		return m.pressTokenForm(msg)
+	case m.find.Focused():
+		return m.pressFind(msg)
+	default:
+		return m.pressAny(msg)
+	}
+}
+
+// pressAny takes a key that works on every screen, or passes it to the
+// screen.
+func (m *Model) pressAny(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case m.toggleHelp(msg):
+		return nil
 	case key.Matches(msg, m.keys.quit):
 		return tea.Quit
 	case key.Matches(msg, m.keys.command):
@@ -261,6 +307,8 @@ func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 		return m.acceptRefused()
 	case m.goTo(msg):
 		return nil
+	case m.isReplayKey(msg):
+		return m.pressReplay(msg)
 	default:
 		return m.pressScreen(msg)
 	}
@@ -364,6 +412,8 @@ func (m *Model) render() string {
 		return m.drawWindow(screen)
 	case m.tokens.form != nil:
 		return m.drawTokenForm(screen)
+	case m.showsHelp:
+		return m.drawHelp(screen)
 	default:
 		return screen
 	}
@@ -371,7 +421,7 @@ func (m *Model) render() string {
 
 // body draws the screen between the header and the footer.
 func (m *Model) body(width, height int) string {
-	station, known := m.log.Now().Station(m.selected)
+	station, known := m.state().Station(m.selected)
 
 	switch {
 	case m.screen == tokensScreen:
@@ -405,7 +455,7 @@ func (m *Model) tabs() string {
 func (m *Model) header() string {
 	left := " " + m.colors.title.Render("⚡ reference CSMS") + "  "
 	tabs := m.tabs()
-	now := "  " + m.colors.strong.Render(clock(m.now)) + " "
+	now := "  " + m.colors.strong.Render(clock(m.moment())) + " "
 	right := m.linkText(" engine "+clean(m.engine)+"  ") + now
 
 	// A narrow terminal has no room for the address and the whole name.
@@ -421,6 +471,10 @@ func (m *Model) header() string {
 // and its name.
 func (m *Model) linkText(about string) string {
 	about = m.colors.faint.Render(about)
+
+	if m.replay != nil {
+		return m.replay.text(&m.colors, about)
+	}
 
 	switch m.link {
 	case linkLive:
@@ -445,20 +499,22 @@ func (m *Model) footer() string {
 	case m.find.Focused():
 		line += m.colors.key.Render("find ") + m.find.View() +
 			m.colors.faint.Render("  enter keep   esc show all")
+	case m.replay != nil:
+		line += m.timeline(m.width - 1)
 	case m.screen == stationScreen:
 		line += m.help.ShortHelpView([]key.Binding{
 			m.keys.turn, m.keys.connector, m.keys.measurand,
-			m.keys.command, m.keys.open, m.keys.back, m.keys.quit,
+			m.keys.command, m.keys.back, m.keys.help,
 		})
 	case m.screen == tokensScreen:
 		line += m.help.ShortHelpView([]key.Binding{
 			m.keys.step, m.keys.add, m.keys.change, m.keys.remove,
-			m.keys.accept, m.keys.quit,
+			m.keys.accept, m.keys.help, m.keys.quit,
 		})
 	case m.screen == conversationScreen:
 		line += m.help.ShortHelpView([]key.Binding{
-			m.keys.step, m.keys.turn, m.keys.fold, m.keys.newest,
-			m.keys.scroll, m.keys.command, m.keys.back, m.keys.quit,
+			m.keys.step, m.keys.turn, m.keys.fold, m.keys.command,
+			m.keys.back, m.keys.help, m.keys.quit,
 		})
 	case m.find.Value() != "":
 		line += m.help.ShortHelpView([]key.Binding{
@@ -469,7 +525,7 @@ func (m *Model) footer() string {
 	default:
 		line += m.help.ShortHelpView([]key.Binding{
 			m.keys.move, m.keys.open, m.keys.command, m.keys.find,
-			m.keys.accept, m.keys.quit,
+			m.keys.pause, m.keys.help, m.keys.quit,
 		})
 	}
 

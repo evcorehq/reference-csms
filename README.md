@@ -76,6 +76,11 @@ Points, their connectors, the power of the fleet and each event as it
 arrives. It reads the engine's Events API and needs no database, so it runs
 beside the reference CSMS or without it.
 
+![A tour of the screens: the fleet, a station, its conversation, a command, the tokens and a replay](docs/demo.gif)
+
+The demo shows a simulated fleet. [`docs/demo.tape`](docs/demo.tape) records
+it with [VHS](https://github.com/charmbracelet/vhs).
+
 ```sh
 go install github.com/evcorehq/reference-csms/cmd/reference-csms-tui@latest
 OCPP_ENGINE_API_ADDRESS=localhost:8080 reference-csms-tui
@@ -90,8 +95,13 @@ with every field of the selected one and what the spec says about it, and a
 link to that section. The command window, over any screen, sends an operation
 such as RemoteStartTransaction to the selected Charge Point and shows the
 answer; the conversation shows it too. The Tokens screen changes the token
-table, and lists the idTags of refused transactions. The terminal needs 80 by
-24 cells or more.
+table, and lists the idTags of refused transactions.
+
+A replay shows the past: every screen goes back to the fleet, the messages
+and the graphs of that moment, and plays on from there. The TUI keeps the last
+20,000 events, and gets new ones while it replays.
+
+The terminal needs 80 by 24 cells or more.
 
 | Key | What it does |
 | --- | --- |
@@ -107,6 +117,11 @@ table, and lists the idTags of refused transactions. The terminal needs 80 by
 | `n`, `enter`, `d` | On the Tokens screen: add a token, change or delete the selected one |
 | `a` | On any screen: accept the idTag of the newest refused transaction into the token table |
 | `:` | Open the command window: type to find an operation, `enter` to open its form and to send it |
+| `space` | Pause the screens; again to play on from there |
+| `[`, `]` | In a replay: the event before or after. `[` also pauses |
+| `{`, `}` | In a replay: a minute back or on. `{` also pauses |
+| `s`, `L` | In a replay: the speed (×1, ×10 or ×60), and back to live |
+| `?` | Show the keys |
 | `q` | Quit |
 
 The commands and the token changes go to the HTTP API of the reference CSMS at
@@ -129,7 +144,7 @@ What runs today:
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's `.req` payload: the operations the Central System sends, without the Smart Charging profile, through the engine's OCPP 1.6 Command API; the answer is the station's `.conf` payload |
 | Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The terminal UI draws it |
-| Terminal UI | `cmd/reference-csms-tui` | The Fleet, Station, Conversation and Tokens screens and the command window ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
+| Terminal UI | `cmd/reference-csms-tui` | The Fleet, Station, Conversation and Tokens screens, the command window and the replay ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
 
 The Decider in Go:
 
@@ -199,6 +214,7 @@ modules:
 | [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss) | Terminal UI only: colors and layout (ADR 0003) |
 | [`charm.land/bubbles/v2`](https://github.com/charmbracelet/bubbles) | Terminal UI only: the key help and the text field (ADR 0003) |
 | [`charm.land/huh/v2`](https://github.com/charmbracelet/huh) | Terminal UI only: the forms of the operator commands and of the tokens (ADR 0003) |
+| [`github.com/charmbracelet/harmonica`](https://github.com/charmbracelet/harmonica) | Terminal UI only: the springs that move the numbers (ADR 0003) |
 | [`charm.land/glamour/v2`](https://github.com/charmbracelet/glamour) | Terminal UI only: the quotes of the spec, which are Markdown (ADR 0003) |
 | [`github.com/evcorehq/testkit`](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0001](docs/adr/0001-testcontainers-for-integration-tests.md)) |
 
