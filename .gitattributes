@@ -10,6 +10,8 @@
 *.yaml text      eol=lf
 *.yml text       eol=lf
 *.json text      eol=lf
+*.tape text      eol=lf
+*.gif binary
 
 vendor/**        linguist-vendored
 *.pb.go          linguist-generated
@@ -22,6 +24,7 @@ vendor/**        linguist-vendored
 .gitignore                export-ignore
 .markdownlint.json        export-ignore
 .vscode                   export-ignore
+docs/demo.gif             export-ignore
 AGENTS.md                 export-ignore
 CLAUDE.md                 export-ignore
 Makefile                  export-ignore

@@ -69,14 +69,14 @@ func (m *Model) turns() []turn {
 	var found []turn
 
 	own := slices.DeleteFunc(
-		m.log.Events(),
+		m.events(),
 		func(event *events.Event) bool {
 			return event.GetStationId() != m.selected
 		},
 	)
 
 	for _, sent := range m.commands {
-		if sent.station != m.selected {
+		if sent.station != m.selected || sent.sentAt.After(m.moment()) {
 			continue
 		}
 
@@ -247,6 +247,15 @@ func (m *Model) toggleFold() {
 // sequence diagram, and the selected message beside it.
 func (m *Model) drawConversation(width, height int) string {
 	turns := m.turns()
+	if len(turns) == 0 {
+		return panel{
+			title: clean(m.selected), note: "", border: m.colors.line,
+			lines: []string{
+				"", "The TUI no longer keeps the messages of this time.",
+			},
+		}.render(&m.colors, width, height)
+	}
+
 	selected := m.selectedTurn(turns)
 	messageWidth := max(messageMinWidth, width*2/5)
 	diagramWidth := width - messageWidth

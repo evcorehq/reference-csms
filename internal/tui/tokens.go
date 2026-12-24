@@ -156,8 +156,10 @@ func (m *Model) pressTokens(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // acceptRefused opens the form that accepts the idTag of the newest refused
-// transaction.
+// transaction. A replay ends, because the token table is the one of now.
 func (m *Model) acceptRefused() tea.Cmd {
+	m.goLive()
+
 	refused := m.refusedTags()
 	if len(refused) == 0 {
 		return nil
@@ -285,7 +287,7 @@ func (m *Model) refusedTags() []*events.Event {
 
 	seen := map[string]bool{}
 
-	for _, event := range slices.Backward(m.log.Events()) {
+	for _, event := range slices.Backward(m.events()) {
 		start := event.GetStartTransaction()
 		idTag := strings.ToLower(start.GetIdTag())
 
@@ -403,11 +405,11 @@ func (m *Model) tokenColor(status string) color.Color {
 
 // lastTransaction tells where and when an idTag last started one.
 func (m *Model) lastTransaction(idTag string) string {
-	for _, event := range slices.Backward(m.log.Events()) {
+	for _, event := range slices.Backward(m.events()) {
 		start := event.GetStartTransaction()
 		if start != nil && strings.EqualFold(start.GetIdTag(), idTag) {
 			return clean(event.GetStationId()) + "  " +
-				ago(event.GetReceivedAt().AsTime(), m.now)
+				ago(event.GetReceivedAt().AsTime(), m.moment())
 		}
 	}
 
@@ -439,7 +441,7 @@ func (m *Model) refusedPanel(width int) panel {
 			),
 			m.colors.faint.Render(
 				clean(event.GetStationId())+"  "+
-					ago(event.GetReceivedAt().AsTime(), m.now),
+					ago(event.GetReceivedAt().AsTime(), m.moment()),
 			),
 			"",
 		)

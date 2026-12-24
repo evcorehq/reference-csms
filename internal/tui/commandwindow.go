@@ -63,9 +63,12 @@ type commandWindow struct {
 	sent *sentCommand
 }
 
-// openWindow opens the command window for the selected station.
+// openWindow opens the command window for the selected station. A replay
+// ends, because the command goes to the station of now.
 func (m *Model) openWindow() tea.Cmd {
-	_, known := m.log.Now().Station(m.selected)
+	m.goLive()
+
+	_, known := m.state().Station(m.selected)
 	if !known {
 		return nil
 	}
@@ -204,7 +207,7 @@ func (m *Model) knownValue(each *parameter) string {
 		return names[0]
 	}
 
-	station, _ := m.log.Now().Station(m.window.station)
+	station, _ := m.state().Station(m.window.station)
 
 	connector, found := m.shownConnector(station)
 	if !found {
