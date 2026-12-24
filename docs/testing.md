@@ -221,7 +221,8 @@ CI runs the same commands. Run `make check` before pushing.
   stories, run by `ocpp-conformance`, drive the engine with this CSMS
   behind it.
 - Unit tests: `token` (the in-memory store is the code under test, not a
-  fake) and the settings of `cmd/reference-csms`.
+  fake), the settings of `cmd/reference-csms`, and the screens of
+  `internal/tui`, whose lines must all have the width of the terminal.
 - Functional tests:
   - `decider/decider_functional_test.go`: the Decider on the in-memory
     store and on a store whose `Get` fails.
@@ -246,6 +247,11 @@ CI runs the same commands. Run `make check` before pushing.
   - `tokenapi/tokenapi_functional_test.go`: every route of the token API
     on the in-memory store, each refused request, and a failing store
     whose error never reaches the client.
+  - `internal/tui/stream_functional_test.go`: the Events API client on a
+    gRPC server that breaks the stream: each event arrives once, and a
+    failure tells its reason.
+  - `cmd/reference-csms-tui/main_functional_test.go`: the program shows an
+    event of a gRPC server and quits on `q`, with a pipe for a terminal.
 - Integration tests, on PostgreSQL 19 from `testdb`:
   - `postgres/migrate_integration_test.go`: `Migrate` builds an empty
     database and applies each migration once, also when eight programs
@@ -271,8 +277,9 @@ CI runs the same commands. Run `make check` before pushing.
 - Obligations registry: empty. No invariant here is serialized yet, and
   no listing grows without bound yet.
 - Fuzz targets: `token.FuzzNewID`, because the token API passes it the id
-  of each request path, and `commandapi.FuzzReadReq`, because the operator
-  commands pass it every request body.
+  of each request path, `commandapi.FuzzReadReq`, because the operator
+  commands pass it every request body, and `tui.FuzzClean`, because the
+  terminal UI shows texts that a Charge Point chose.
 - Benchmarks: none. No named hot path lives here yet.
 - Race tests: `token.TestMemoryStoreConcurrent` (the in-memory store).
 - Exceptions: `main` of `cmd/reference-csms` (signal handling and exit)

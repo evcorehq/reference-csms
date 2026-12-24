@@ -62,6 +62,11 @@ with the section names of Conventional Changelog. The project follows
 
 - ADR 0003: the terminal UI is a second program, `cmd/reference-csms-tui`,
   built with the Charm libraries. The server does not change.
+- Add the program `cmd/reference-csms-tui`, a terminal UI for the engine
+  (setting `OCPP_ENGINE_API_ADDRESS`). Its Fleet screen shows the Charge
+  Points, their connectors, the power of the fleet and the newest events. It
+  follows the engine's Events API and goes on after the last event when the
+  stream breaks.
 
 ### Build System
 
