@@ -41,6 +41,7 @@ type screenID int
 const (
 	fleetScreen screenID = iota
 	stationScreen
+	conversationScreen
 )
 
 // Model is the Bubble Tea model of the TUI. Build it with [NewModel].
@@ -70,6 +71,8 @@ type Model struct {
 	// quantity is what the graph of the Station screen shows. When the
 	// connector has no samples of it, the screen picks one.
 	quantity fleet.Quantity
+
+	talk talkState
 }
 
 // NewModel returns the model that shows the events of stream. engine is the
@@ -95,6 +98,7 @@ func NewModel(stream *Stream, engine string, now time.Time) *Model {
 		screen:    fleetScreen,
 		connector: noConnector,
 		quantity:  anyQuantity(),
+		talk:      newTalkState(),
 	}
 	model.setTheme(true)
 
@@ -186,6 +190,7 @@ func (m *Model) setTheme(isDark bool) {
 	styles := textinput.DefaultStyles(isDark)
 	styles.Focused.Text = m.colors.plain
 	m.find.SetStyles(styles)
+	clear(m.talk.quotes)
 }
 
 // press takes a key. While the find field has the focus, the keys go to it.
@@ -201,8 +206,12 @@ func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
 		m.screen = fleetScreen
 	case key.Matches(msg, m.keys.station):
 		m.screen = stationScreen
+	case key.Matches(msg, m.keys.talk):
+		m.screen = conversationScreen
 	case m.screen == stationScreen:
 		m.pressStation(msg)
+	case m.screen == conversationScreen:
+		m.pressConversation(msg)
 	default:
 		return m.pressFleet(msg)
 	}
@@ -272,16 +281,20 @@ func (m *Model) render() string {
 // body draws the screen between the header and the footer.
 func (m *Model) body(width, height int) string {
 	station, known := m.log.Now().Station(m.selected)
-	if m.screen == stationScreen && known {
-		return m.drawStation(station, width, height)
-	}
 
-	return m.drawFleet(width, height)
+	switch {
+	case !known, m.screen == fleetScreen:
+		return m.drawFleet(width, height)
+	case m.screen == stationScreen:
+		return m.drawStation(station, width, height)
+	default:
+		return m.drawConversation(width, height)
+	}
 }
 
 // tabs returns the names of the screens.
 func (m *Model) tabs() string {
-	names := []string{"1 Fleet", "2 Station"}
+	names := []string{"1 Fleet", "2 Station", "3 Conversation"}
 	for index, name := range names {
 		style := m.colors.faint
 		if screenID(index) == m.screen {
@@ -341,7 +354,12 @@ func (m *Model) footer() string {
 	case m.screen == stationScreen:
 		line += m.help.ShortHelpView([]key.Binding{
 			m.keys.turn, m.keys.connector, m.keys.measurand,
-			m.keys.back, m.keys.quit,
+			m.keys.open, m.keys.back, m.keys.quit,
+		})
+	case m.screen == conversationScreen:
+		line += m.help.ShortHelpView([]key.Binding{
+			m.keys.step, m.keys.turn, m.keys.fold, m.keys.newest,
+			m.keys.scroll, m.keys.back, m.keys.quit,
 		})
 	case m.find.Value() != "":
 		line += m.help.ShortHelpView([]key.Binding{

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -9,16 +10,18 @@ import (
 	"github.com/evcorehq/ocppapi/ocpp16/types"
 )
 
-// summary is an event in one line: the message, what it says and its color.
+// summary is an event in a few words: the message, what its request says,
+// what its answer says, and its color.
 type summary struct {
 	name  string
 	parts []string
+	reply []string
 	ink   color.Color
 }
 
-// text returns the parts of the summary in one line.
+// text returns the request and the answer in one line.
 func (s summary) text() string {
-	return strings.Join(s.parts, "   ")
+	return strings.Join(slices.Concat(s.parts, s.reply), "   ")
 }
 
 // summarize returns an event in one line, with the words of the spec.
@@ -28,12 +31,14 @@ func (t *theme) summarize(event *events.Event) summary {
 		return summary{
 			name:  "Connected",
 			parts: []string{clean(body.Connected.GetSubprotocol())},
+			reply: nil,
 			ink:   t.available,
 		}
 	case *events.Event_Disconnected:
 		return summary{
 			name:  "Disconnected",
 			parts: disconnectedParts(body.Disconnected),
+			reply: nil,
 			ink:   t.off,
 		}
 	case *events.Event_BootNotification:
@@ -48,16 +53,18 @@ func (t *theme) summarize(event *events.Event) summary {
 		return t.summarizeStop(body.StopTransaction)
 	case *events.Event_DataTransfer:
 		return summary{
-			name: "DataTransfer",
+			name: dataTransfer,
 			parts: present(
 				clean(body.DataTransfer.GetVendorId()),
 				clean(body.DataTransfer.GetMessageId()),
-				specName(body.DataTransfer.GetStatus()),
 			),
-			ink: t.text,
+			reply: present(specName(body.DataTransfer.GetStatus())),
+			ink:   t.text,
 		}
 	default:
-		return summary{name: "Unknown event", parts: nil, ink: t.dim}
+		return summary{
+			name: "Unknown event", parts: nil, reply: nil, ink: t.dim,
+		}
 	}
 }
 
@@ -90,12 +97,13 @@ func (t *theme) summarizeBoot(boot *events.BootNotification) summary {
 	}
 
 	return summary{
-		name: "BootNotification",
+		name: bootNotification,
 		parts: present(
-			clean(boot.GetChargePointVendor()+" "+boot.GetChargePointModel()),
-			specName(boot.GetStatus()),
+			clean(boot.GetChargePointVendor()) + " " +
+				clean(boot.GetChargePointModel()),
 		),
-		ink: ink,
+		reply: present(specName(boot.GetStatus())),
+		ink:   ink,
 	}
 }
 
@@ -109,14 +117,15 @@ func (t *theme) summarizeStatus(status *events.StatusNotification) summary {
 	}
 
 	return summary{
-		name: "StatusNotification",
+		name: statusNotification,
 		parts: present(
 			connectorName(status.GetConnectorId()),
 			specName(status.GetStatus()),
 			errorCode,
 			clean(status.GetInfo()),
 		),
-		ink: ink,
+		reply: nil,
+		ink:   ink,
 	}
 }
 
@@ -124,11 +133,13 @@ func (t *theme) summarizeStart(start *events.StartTransaction) summary {
 	authorization := start.GetIdTagInfo().GetStatus()
 
 	return summary{
-		name: "StartTransaction",
+		name: startTransaction,
 		parts: present(
 			connectorName(start.GetConnectorId()),
-			transactionName(start.GetTransactionId()),
 			"idTag "+clean(start.GetIdTag()),
+		),
+		reply: present(
+			transactionName(start.GetTransactionId()),
 			specName(authorization),
 		),
 		ink: t.authorization(authorization),
@@ -137,24 +148,26 @@ func (t *theme) summarizeStart(start *events.StartTransaction) summary {
 
 func (t *theme) summarizeStop(stop *events.StopTransaction) summary {
 	return summary{
-		name: "StopTransaction",
+		name: stopTransaction,
 		parts: present(
 			transactionName(stop.GetTransactionId()),
 			"meterStop "+strconv.Itoa(int(stop.GetMeterStop()))+" Wh",
 			specName(stop.GetReason()),
 		),
-		ink: t.text,
+		reply: present(specName(stop.GetIdTagInfo().GetStatus())),
+		ink:   t.text,
 	}
 }
 
 func (t *theme) summarizeMeter(meter *events.MeterValues) summary {
 	return summary{
-		name: "MeterValues",
+		name: meterValues,
 		parts: append(
 			[]string{connectorName(meter.GetConnectorId())},
 			meterParts(meter.GetMeterValue())...,
 		),
-		ink: t.charging,
+		reply: nil,
+		ink:   t.charging,
 	}
 }
 
@@ -163,14 +176,14 @@ const maxMeterParts = 4
 
 // meterParts returns the values of the last MeterValue, the overall ones
 // first.
-func meterParts(meterValues []*types.MeterValue) []string {
-	if len(meterValues) == 0 {
+func meterParts(measured []*types.MeterValue) []string {
+	if len(measured) == 0 {
 		return nil
 	}
 
 	var overall, phases []string
 
-	last := meterValues[len(meterValues)-1]
+	last := measured[len(measured)-1]
 	for _, sampled := range last.GetSampledValue() {
 		phase := specName(sampled.GetPhase())
 		if phase == "" {

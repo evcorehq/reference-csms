@@ -38,6 +38,8 @@ func (m *Model) pressStation(msg tea.KeyPressMsg) {
 	switch {
 	case key.Matches(msg, m.keys.back):
 		m.screen = fleetScreen
+	case key.Matches(msg, m.keys.open):
+		m.screen = conversationScreen
 	case key.Matches(msg, m.keys.left):
 		m.turnStation(-1)
 	case key.Matches(msg, m.keys.right):

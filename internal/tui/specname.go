@@ -8,25 +8,28 @@ import (
 )
 
 // specName returns the name that the OCPP 1.6 spec gives an enumeration
-// value of ocppapi: "SuspendedEV" for CHARGE_POINT_STATUS_SUSPENDED_EV. It
-// is empty for UNSPECIFIED, which is no spec value.
-//
-// Most names are the words of the proto name, each with an upper case first
-// letter. specWord and unitName hold the others.
+// value of ocppapi. It is empty for UNSPECIFIED, which is no spec value, and
+// "?" for a value that this version of ocppapi does not know.
 func specName(value protoreflect.Enum) string {
 	if value.Number() == 0 {
 		return ""
 	}
 
-	descriptor := value.Descriptor()
-	enum := string(descriptor.Name())
-	values := descriptor.Values()
-
-	name := values.ByNumber(value.Number())
+	name := value.Descriptor().Values().ByNumber(value.Number())
 	if name == nil {
 		return "?"
 	}
 
+	return specValueName(name)
+}
+
+// specValueName returns the spec name of an enumeration value: "SuspendedEV"
+// for CHARGE_POINT_STATUS_SUSPENDED_EV.
+//
+// Most names are the words of the proto name, each with an upper case first
+// letter. specWord and unitName hold the others.
+func specValueName(name protoreflect.EnumValueDescriptor) string {
+	enum := string(name.Parent().Name())
 	short := strings.TrimPrefix(
 		string(name.Name()), upperSnake(enum)+"_",
 	)
