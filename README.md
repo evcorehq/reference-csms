@@ -69,6 +69,33 @@ docker run -p 8081:8081 -p 8082:8082 -e OCPP_DATABASE_URL=postgres://csms:secret
 | `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the OCPP 1.6 Decider service listens (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
+### Terminal UI
+
+`reference-csms-tui` shows what the engine does, in the terminal: the Charge
+Points, their connectors, the power of the fleet and each event as it
+arrives. It reads the engine's Events API and needs no database, so it runs
+beside the reference CSMS or without it.
+
+```sh
+go install github.com/evcorehq/reference-csms/cmd/reference-csms-tui@latest
+OCPP_ENGINE_API_ADDRESS=localhost:8080 reference-csms-tui
+```
+
+The Fleet screen has a card for each Charge Point, with the status of each
+connector in the words of the spec, its power and its state of charge. The
+terminal needs 80 by 24 cells or more.
+
+| Key | What it does |
+| --- | --- |
+| Arrows, or `h` `j` `k` `l` | Select a Charge Point |
+| `/` | Find Charge Points by a part of their id. `enter` keeps the filter, `esc` drops it |
+| `q` | Quit |
+
+It fits a dark and a light terminal, and `NO_COLOR` turns the colors off.
+When the engine stops, the screen says so, and the program goes on after the
+last event it got. The Events API carries no Heartbeat and no Authorize
+message, so the screen does not show them.
+
 What runs today:
 
 | Part | Package | State |
@@ -79,7 +106,8 @@ What runs today:
 | Decider service | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification Accepted (heartbeat interval 60 s), idTagInfo of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's `.req` payload: the nine Core operations the Central System sends, through the engine's OCPP 1.6 Command API; the answer is the station's `.conf` payload |
-| Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The program does not use it yet: it is for the terminal UI of [ADR 0003](docs/adr/0003-terminal-ui-with-charm.md) |
+| Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The terminal UI draws it |
+| Terminal UI | `cmd/reference-csms-tui` | The Fleet screen ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)). The Station, Conversation and Tokens screens and the command window come next |
 
 The Decider in Go:
 
@@ -144,6 +172,9 @@ modules:
 | [`github.com/evcorehq/ocppapi`](https://github.com/evcorehq/ocppapi) | The Decider and Command APIs of OCPP 1.6, the only engine piece this CSMS imports (plan "Repositories and modules") |
 | [`google.golang.org/grpc`](https://github.com/grpc/grpc-go) | The gRPC server of the Decider service and the client of the engine's Command API (ADR 0014 in evcorehq/ocpp) |
 | [`google.golang.org/protobuf`](https://github.com/protocolbuffers/protobuf-go) | protojson and protoreflect: the spec's JSON payload of an operator command to and from the Command API's messages |
+| [`charm.land/bubbletea/v2`](https://github.com/charmbracelet/bubbletea) | Terminal UI only: the program loop, the keys and the screen ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
+| [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss) | Terminal UI only: colors and layout (ADR 0003) |
+| [`charm.land/bubbles/v2`](https://github.com/charmbracelet/bubbles) | Terminal UI only: the key help and the text field (ADR 0003) |
 | [`github.com/evcorehq/testkit`](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0001](docs/adr/0001-testcontainers-for-integration-tests.md)) |
 
 [sqlc](https://sqlc.dev) v1.31.1 is a build tool, not a dependency. It

@@ -105,6 +105,10 @@ linters:
             # protojson and protoreflect, for the operator commands: the
             # spec's JSON payload to and from the Command API's messages.
             - google.golang.org/protobuf
+            # The Charm libraries, for the terminal UI only (ADR 0003).
+            - charm.land/bubbles/v2
+            - charm.land/bubbletea/v2
+            - charm.land/lipgloss/v2
             # testdb for the integration tests: PostgreSQL 19 in
             # Testcontainers (ADR 0001, docs/testing.md section 5).
             - github.com/evcorehq/testkit
@@ -144,13 +148,22 @@ linters:
       # values, times and counts. An event leaves out the fields that a
       # test does not use, as a Charge Point does, and a number next to
       # its check reads better than a constant.
-      - path: '^(fleet|internal/tui)/.*_test\.go$'
+      - path: '^(fleet|internal/tui|cmd/reference-csms-tui)/.*_test\.go$'
         linters:
           - exhaustruct_v5
-      - path: '^(fleet|internal/tui)/.*_test\.go$'
+      - path: '^(fleet|internal/tui|cmd/reference-csms-tui)/.*_test\.go$'
         linters:
           - revive
         text: "add-constant: avoid magic numbers"
+      # Drawing code counts cells and joins short texts such as " ". A name
+      # for each of them hides the picture that the code draws.
+      - path: '^internal/tui/'
+        linters:
+          - revive
+        text: "add-constant:"
+      - path: '^internal/tui/'
+        linters:
+          - mnd
 
 output:
   formats:
