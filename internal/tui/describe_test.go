@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/evcorehq/ocppapi/ocpp16/events"
@@ -54,6 +55,67 @@ func TestSummarizeStation(t *testing.T) {
 			"StatusNotification", "connector 1   Available",
 		},
 	})
+}
+
+// TestSummarizeProgress checks the words and the color of an upload and of
+// an update that go on, end or fail.
+func TestSummarizeProgress(t *testing.T) {
+	t.Parallel()
+
+	upload := func(status events.DiagnosticsStatus) *events.Event {
+		return &events.Event{Body: &events.Event_DiagnosticsStatusNotification{
+			DiagnosticsStatusNotification: &events.
+				DiagnosticsStatusNotification{Status: status},
+		}}
+	}
+	update := func(status events.FirmwareStatus) *events.Event {
+		return &events.Event{Body: &events.Event_FirmwareStatusNotification{
+			FirmwareStatusNotification: &events.
+				FirmwareStatusNotification{Status: status},
+		}}
+	}
+	colors := newTheme(true)
+
+	tests := []struct {
+		told
+
+		ink color.Color
+	}{
+		{told{
+			upload(events.DiagnosticsStatus_DIAGNOSTICS_STATUS_UPLOADING),
+			diagnosticsStatus, "Uploading",
+		}, colors.waiting},
+		{told{
+			upload(events.DiagnosticsStatus_DIAGNOSTICS_STATUS_UPLOADED),
+			diagnosticsStatus, "Uploaded",
+		}, colors.available},
+		{told{
+			upload(events.
+				DiagnosticsStatus_DIAGNOSTICS_STATUS_UPLOAD_FAILED),
+			diagnosticsStatus, "UploadFailed",
+		}, colors.faulted},
+		{told{
+			update(events.FirmwareStatus_FIRMWARE_STATUS_INSTALLED),
+			firmwareStatus, "Installed",
+		}, colors.available},
+		{told{
+			update(events.FirmwareStatus_FIRMWARE_STATUS_DOWNLOAD_FAILED),
+			firmwareStatus, "DownloadFailed",
+		}, colors.faulted},
+		{told{
+			update(events.
+				FirmwareStatus_FIRMWARE_STATUS_INSTALLATION_FAILED),
+			firmwareStatus, "InstallationFailed",
+		}, colors.faulted},
+	}
+
+	for _, test := range tests {
+		wantSummaries(t, []told{test.told})
+
+		if got := colors.summarize(test.event).ink; got != test.ink {
+			t.Errorf("color of %s = %v, want %v", test.text, got, test.ink)
+		}
+	}
 }
 
 func TestSummarizeTransaction(t *testing.T) {

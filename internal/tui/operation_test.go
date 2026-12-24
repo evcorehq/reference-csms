@@ -14,6 +14,9 @@ import (
 const (
 	remoteStart      = "RemoteStartTransaction"
 	getConfiguration = "GetConfiguration"
+	reserveNow       = "ReserveNow"
+	sendLocalList    = "SendLocalList"
+	integer          = "integer"
 )
 
 // operationOf returns the operation with the given name.
@@ -58,6 +61,19 @@ func TestPayload(t *testing.T) {
 		},
 		{getConfiguration, []string{""}, `{}`},
 		{getConfiguration, []string{"A, B"}, `{"key":["A","B"]}`},
+		{
+			reserveNow,
+			[]string{"1", "2027-01-31T08:00:00Z", "CARD-2"},
+			`{"connectorId":1,"expiryDate":"2027-01-31T08:00:00Z",` +
+				`"idTag":"CARD-2","reservationId":null}`,
+		},
+		{
+			sendLocalList,
+			[]string{"7", `[{"idTag":"CARD-2"}]`, "Full"},
+			`{"listVersion":7,` +
+				`"localAuthorizationList":[{"idTag":"CARD-2"}],` +
+				`"updateType":"Full"}`,
+		},
 		{"UnlockConnector", nil, `{"connectorId":null}`},
 		{
 			"ChangeConfiguration",
@@ -88,9 +104,13 @@ func TestHint(t *testing.T) {
 		remoteStart: {
 			"integer, optional", "text", "JSON object, optional",
 		},
-		"RemoteStopTransaction": {"integer"},
+		"RemoteStopTransaction": {integer},
 		"Reset":                 {"one of"},
-		getConfiguration:        {"a comma between items, optional"},
+		reserveNow: {
+			integer, "dateTime", "text", "text, optional", integer,
+		},
+		sendLocalList:    {integer, "JSON array, optional", "one of"},
+		getConfiguration: {"a comma between items, optional"},
 	}
 
 	for name, want := range tests {
@@ -111,6 +131,9 @@ func TestCheck(t *testing.T) {
 	start := parameters(operationOf(t, remoteStart))
 	stop := parameters(operationOf(t, "RemoteStopTransaction"))[0]
 
+	expiry := parameters(operationOf(t, reserveNow))[1]
+	list := parameters(operationOf(t, sendLocalList))[1]
+
 	tests := []struct {
 		parameter *parameter
 		text      string
@@ -129,6 +152,13 @@ func TestCheck(t *testing.T) {
 		{start[2], "{", errNotObject},
 		{stop, "4182", nil},
 		{stop, "", errNotInteger},
+		{expiry, "2027-01-31T08:00:00+01:00", nil},
+		{expiry, "2027-01-31", errNotTime},
+		{expiry, "", errNotTime},
+		{list, "", nil},
+		{list, `[{"idTag":"CARD-2"}]`, nil},
+		{list, "{}", errNotArray},
+		{list, "null", errNotArray},
 	}
 
 	for _, test := range tests {
@@ -138,6 +168,18 @@ func TestCheck(t *testing.T) {
 				"%s: check(%q) = %v, want %v",
 				test.parameter.name(), test.text, got, test.want,
 			)
+		}
+	}
+}
+
+// TestCommandSection checks that the window names the section of each
+// operation.
+func TestCommandSection(t *testing.T) {
+	t.Parallel()
+
+	for _, operation := range operations() {
+		if commandSection(string(operation.Name())) == "" {
+			t.Errorf("no section for %s", operation.Name())
 		}
 	}
 }
