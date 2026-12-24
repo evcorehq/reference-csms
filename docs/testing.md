@@ -253,6 +253,9 @@ CI runs the same commands. Run `make check` before pushing.
   - `internal/tui/commandwindow_functional_test.go`: the command window
     from the first key to the answer, on an HTTP server: the payload of the
     spec, a refused command and one that is not sent.
+  - `internal/tui/tokens_functional_test.go`: the Tokens screen on the real
+    token API and the in-memory store: add, change and delete a token,
+    accept a refused idTag, and a failing API.
   - `cmd/reference-csms-tui/main_functional_test.go`: the program shows an
     event of a gRPC server and quits on `q`, with a pipe for a terminal.
 - Integration tests, on PostgreSQL 19 from `testdb`:

@@ -2,6 +2,9 @@ package tui
 
 import "charm.land/bubbles/v2/key"
 
+// interruptKey ends the program, also while a field has the focus.
+const interruptKey = "ctrl+c"
+
 // keyMap holds the keys of the TUI.
 type keyMap struct {
 	up, down, left, right key.Binding
@@ -16,6 +19,8 @@ type keyMap struct {
 	talk, step, fold, newest, scroll, more, less key.Binding
 	// command opens the command window.
 	command key.Binding
+	// The keys of the Tokens screen. accept works on every screen.
+	tokens, add, change, remove, accept key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -31,7 +36,7 @@ func newKeyMap() keyMap {
 		move:  bind("↑↓←→", "select", "up"),
 		find:  bind("/", "find", "/"),
 		clear: bind("esc", "show all", "esc"),
-		quit:  bind("q", "quit", "q", "ctrl+c"),
+		quit:  bind("q", "quit", "q", interruptKey),
 
 		turn:    bind("←→", "station", "left"),
 		fleet:   bind("1", "fleet", "1"),
@@ -43,7 +48,7 @@ func newKeyMap() keyMap {
 		measurand: bind("m", "measurand", "m"),
 
 		talk:   bind("3", "conversation", "3"),
-		step:   bind("↑↓", "message", "up"),
+		step:   bind("↑↓", "select", "up"),
 		fold:   bind("enter", "fold", "enter"),
 		newest: bind("end", "newest", "end", "G"),
 		scroll: bind("pgup pgdn", "scroll", "pgdown"),
@@ -51,5 +56,11 @@ func newKeyMap() keyMap {
 		less:   bind("pgup", "scroll up", "pgup"),
 
 		command: bind(":", "command", ":"),
+
+		tokens: bind("4", "tokens", "4"),
+		add:    bind("n", "new", "n"),
+		change: bind("enter", "change", "enter"),
+		remove: bind("d", "delete", "d", "delete"),
+		accept: bind("a", "accept idTag", "a"),
 	}
 }
