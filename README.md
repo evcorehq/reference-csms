@@ -74,7 +74,7 @@ What runs today:
 | Part | Package | State |
 | --- | --- | --- |
 | Token table | [`token`](token) | The token type (printable ASCII, case insensitive), the `Store` port and an in-memory store |
-| PostgreSQL store | [`postgres`](postgres) | Migrations (the shape of the core's runner) and the token table, with sqlc |
+| PostgreSQL store | [`postgres`](postgres) | Migrations and the token table, with sqlc |
 | Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table |
 | Decider service | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification Accepted (heartbeat interval 60 s), idTagInfo of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
@@ -140,6 +140,7 @@ modules:
 | Module | Why |
 | --- | --- |
 | [`github.com/jackc/pgx/v5`](https://github.com/jackc/pgx) | The PostgreSQL driver, used only behind `database/sql` (plan "Technical stack") |
+| [`github.com/golang-migrate/migrate/v4`](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0004](docs/adr/0004-golang-migrate.md)). The standard library has no migration tool; this one replaced 240 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `postgres` imports it |
 | [`github.com/evcorehq/ocppapi`](https://github.com/evcorehq/ocppapi) | The Decider and Command APIs of OCPP 1.6, the only engine piece this CSMS imports (plan "Repositories and modules") |
 | [`google.golang.org/grpc`](https://github.com/grpc/grpc-go) | The gRPC server of the Decider service and the client of the engine's Command API (ADR 0014 in evcorehq/ocpp) |
 | [`google.golang.org/protobuf`](https://github.com/protocolbuffers/protobuf-go) | protojson and protoreflect: the spec's JSON payload of an operator command to and from the Command API's messages |
@@ -148,6 +149,35 @@ modules:
 [sqlc](https://sqlc.dev) v1.31.1 is a build tool, not a dependency. It
 generates `postgres/gen` from the SQL in `postgres/queries` and
 `postgres/migrations`.
+
+## Migrations
+
+The program applies the SQL files of
+[`postgres/migrations`](postgres/migrations) when it starts, with
+[golang-migrate](https://github.com/golang-migrate/migrate). The table
+`reference_csms.migration` holds the version.
+
+A database made before the change to golang-migrate has the table
+`reference_csms.schema_migration`. The program cannot use it: drop the
+schema `reference_csms`, or create an empty database.
+
+When a migration fails or the program is killed while one runs, the version
+table marks that version as `dirty` and the program refuses to start. To
+repair it:
+
+1. Check whether the change of that version is in the database. PostgreSQL
+   rolls a failed migration back, so normally it is not.
+2. Set the version in SQL: the version before the failed one if the change
+   is not there, or the failed version if it is.
+
+   ```sql
+   UPDATE reference_csms.migration SET version = 2, dirty = false;
+   ```
+
+   When the failed version is 1 and its change is not there, empty the
+   table instead: `DELETE FROM reference_csms.migration;`.
+
+3. Start the program again.
 
 ## Tests
 

@@ -225,8 +225,8 @@ CI runs the same commands. Run `make check` before pushing.
 - Functional tests:
   - `decider/decider_functional_test.go`: the Decider on the in-memory
     store and on a store whose `Get` fails.
-  - `postgres/migrate_functional_test.go`: `Migrate` refuses invalid
-    migration files, on in-memory file systems, and reports a closed
+  - `postgres/migrate_functional_test.go`: the embedded
+    migrations are the released ones, and `Migrate` reports a closed
     database.
   - `cmd/reference-csms/main_functional_test.go`: the program fails to
     start when no database answers (a refused loopback connection).
@@ -248,9 +248,9 @@ CI runs the same commands. Run `make check` before pushing.
     whose error never reaches the client.
 - Integration tests, on PostgreSQL 19 from `testdb`:
   - `postgres/migrate_integration_test.go`: `Migrate` builds an empty
-    database and applies each migration once; it reports bad SQL, a record
-    table of another shape, a failed record or commit, a database newer
-    than the program, a renamed migration and a role without rights.
+    database and applies each migration once, also when eight programs
+    start at once; it leaves a failed migration rolled back and dirty, and
+    reports a database newer than the program and a role without rights.
   - `postgres/token_store_integration_test.go`: `TokenStore` keeps the
     rules of `token.Store` (the shared checks of
     `internal/testutil/storetest`), and the table's CHECK constraints

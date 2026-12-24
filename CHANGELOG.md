@@ -8,6 +8,15 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- golang-migrate runs the migrations (ADR 0004). `ErrInvalidMigration`,
+  `ErrUnknownVersion` and `ErrChangedMigration` of package `postgres` are
+  gone. The version is now in the table `reference_csms.migration`, not in
+  `reference_csms.schema_migration`: drop the schema of a database made by
+  an earlier version. After a failed migration the program refuses to start
+  until an operator repairs the version: see "Migrations" in the README.
+
 ### Features
 
 - Add the token table: `token.ID`, `token.Status` (Accepted, Blocked,
@@ -17,8 +26,7 @@ with the section names of Conventional Changelog. The project follows
 - Add `decider.Decider`, which answers the authorization of an idTag or
   idToken from the token table, and `decider.ErrUnknownToken`.
 - Add the PostgreSQL 19 store in the schema `reference_csms`:
-  `postgres.Migrate` (with `ErrInvalidMigration`, `ErrUnknownVersion` and
-  `ErrChangedMigration`) and `postgres.TokenStore`, with the SQL in
+  `postgres.Migrate` and `postgres.TokenStore`, with the SQL in
   `postgres/queries` and `postgres/migrations` and the Go code that sqlc
   writes in `postgres/gen`.
 - Add the program `cmd/reference-csms` (settings `OCPP_DATABASE_URL` and
@@ -52,9 +60,6 @@ with the section names of Conventional Changelog. The project follows
 
 ### Documentation
 
-- ADR 0002 (Proposal): the migration runner moves to its own module,
-  `github.com/evcorehq/migrate`, shared by the core, the gateway and the
-  reference CSMS. The reference CSMS keeps its copy until then.
 - ADR 0003: the terminal UI is a second program, `cmd/reference-csms-tui`,
   built with the Charm libraries. The server does not change.
 

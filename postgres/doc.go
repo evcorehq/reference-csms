@@ -6,14 +6,15 @@
 // their own schemas.
 //
 // [Migrate] creates and updates the tables. It runs the embedded
-// migrations (files NNNN_name.up.sql) in version order, each once, and
-// records each in reference_csms.schema_migration. [TokenStore] is the
+// migrations (files NNNN_name.up.sql) in version order, each once, with
+// golang-migrate, and keeps the version in reference_csms.migration.
+// [TokenStore] is the
 // [token.Store] on the table reference_csms.token.
 //
 // All SQL is written by hand: the queries in the queries directory, the
 // schema in the migrations directory. sqlc generates the Go code of package
 // github.com/evcorehq/reference-csms/postgres/gen from them.
 //
-// The package uses database/sql only. The program picks the driver: the
-// reference CSMS uses pgx (github.com/jackc/pgx/v5/stdlib).
+// The package works on a database/sql handle. [Migrate] needs one of the
+// pgx driver (github.com/jackc/pgx/v5/stdlib).
 package postgres
