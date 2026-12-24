@@ -216,12 +216,15 @@ func (m *Model) nowPanel() panel {
 		lines: []string{
 			line(
 				"Connected",
-				strconv.Itoa(sum.connected)+" / "+strconv.Itoa(sum.stations),
+				strconv.Itoa(sum.connected)+" / "+
+					strconv.Itoa(sum.stations),
 				m.colors.text,
 			),
 			line("Charging", strconv.Itoa(sum.charging), m.colors.charging),
 			line(
-				"Open transactions", strconv.Itoa(sum.transactions), m.colors.text,
+				"Open transactions",
+				strconv.Itoa(sum.transactions),
+				m.colors.text,
 			),
 			line("Faulted", strconv.Itoa(sum.faulted), faultedInk),
 			line("Power", kilowatts(sum.power), m.colors.text),

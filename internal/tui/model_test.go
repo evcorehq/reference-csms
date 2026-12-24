@@ -150,7 +150,10 @@ func started(connectorID, transactionID int32, idTag string) *events.Event {
 }
 
 // metered returns MeterValues with a power in kW and a state of charge.
-func metered(connectorID, transactionID int32, power, soc string) *events.Event {
+func metered(
+	connectorID, transactionID int32,
+	power, soc string,
+) *events.Event {
 	return &events.Event{Body: &events.Event_MeterValues{
 		MeterValues: &events.MeterValues{
 			ConnectorId: connectorID, TransactionId: &transactionID,

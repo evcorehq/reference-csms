@@ -18,7 +18,8 @@ func TestSpecName(t *testing.T) {
 		"SuspendedEV": types.ChargePointStatus_CHARGE_POINT_STATUS_SUSPENDED_EV,
 		"SuspendedEVSE": types.
 			ChargePointStatus_CHARGE_POINT_STATUS_SUSPENDED_EVSE,
-		"NoError":        types.ChargePointErrorCode_CHARGE_POINT_ERROR_CODE_NO_ERROR,
+		"NoError": types.
+			ChargePointErrorCode_CHARGE_POINT_ERROR_CODE_NO_ERROR,
 		"EVDisconnected": types.Reason_REASON_EV_DISCONNECTED,
 		"DeAuthorized":   types.Reason_REASON_DE_AUTHORIZED,
 		"ConcurrentTx": types.
