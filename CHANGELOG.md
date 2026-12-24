@@ -50,6 +50,8 @@ with the section names of Conventional Changelog. The project follows
 - ADR 0002 (Proposal): the migration runner moves to its own module,
   `github.com/evcorehq/migrate`, shared by the core, the gateway and the
   reference CSMS. The reference CSMS keeps its copy until then.
+- ADR 0003: the terminal UI is a second program, `cmd/reference-csms-tui`,
+  built with the Charm libraries. The server does not change.
 
 ### Build System
 
