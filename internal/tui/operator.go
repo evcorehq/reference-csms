@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/evcorehq/reference-csms/tokenapi"
 )
 
 const (
@@ -82,4 +84,40 @@ func (o *Operator) command(station, action, body string) (string, error) {
 		"/stations/"+url.PathEscape(station)+"/commands/"+action,
 		body,
 	)
+}
+
+// tokens returns the token table.
+func (o *Operator) tokens() ([]tokenapi.Token, error) {
+	answer, err := o.do(http.MethodGet, "/tokens", "")
+	if err != nil {
+		return nil, err
+	}
+
+	var found []tokenapi.Token
+
+	err = json.Unmarshal([]byte(answer), &found)
+	if err != nil {
+		return nil, fmt.Errorf("token table: %w", err)
+	}
+
+	return found, nil
+}
+
+// putToken adds a token, or replaces the one with the same id.
+func (o *Operator) putToken(wanted tokenapi.Token) error {
+	_, err := o.do(
+		http.MethodPut, "/tokens/"+url.PathEscape(wanted.ID),
+		`{"status":`+quoted(wanted.Status)+`}`,
+	)
+
+	return err
+}
+
+// deleteToken removes a token.
+func (o *Operator) deleteToken(tokenID string) error {
+	_, err := o.do(
+		http.MethodDelete, "/tokens/"+url.PathEscape(tokenID), "",
+	)
+
+	return err
 }

@@ -107,7 +107,7 @@ func (m *Model) pressWindow(msg tea.KeyPressMsg) tea.Cmd {
 	window := m.window
 
 	switch {
-	case msg.String() == "ctrl+c":
+	case msg.String() == interruptKey:
 		return tea.Quit
 	case key.Matches(msg, m.keys.back) && window.form == nil &&
 		window.sent == nil:
@@ -316,10 +316,21 @@ func (m *Model) drawWindow(screen string) string {
 		section = ""
 	}
 
-	drawn := highlight(panel{
+	return m.drawOver(screen, panel{
 		title: "Command to " + clean(window.station), note: section,
 		border: m.colors.accent, lines: strings.Split(content, "\n"),
-	}.render(&m.colors, width, height), m.colors.bar)
+	}, width, height)
+}
+
+// drawOver draws a window in the middle of screen, which gets dim.
+func (m *Model) drawOver(
+	screen string,
+	window panel,
+	width, height int,
+) string {
+	drawn := highlight(
+		window.render(&m.colors, width, height), m.colors.bar,
+	)
 
 	return lipgloss.NewCompositor(
 		lipgloss.NewLayer(dimmed(screen, m.colors.line)),
