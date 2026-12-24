@@ -1,0 +1,285 @@
+package tui
+
+import (
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/evcorehq/reference-csms/fleet"
+	"google.golang.org/grpc/status"
+)
+
+const (
+	// maxEvents is the number of events that the TUI keeps.
+	maxEvents = 20000
+	// minWidth and minHeight are the smallest terminal the screens fit.
+	minWidth  = 80
+	minHeight = 24
+	// barHeight is the height of the header and of the footer.
+	barHeight = 1
+)
+
+// tickMsg tells that a second passed, for the clock and the graphs.
+type tickMsg time.Time
+
+// linkState is the state of the stream of events.
+type linkState int
+
+const (
+	linkOpening linkState = iota
+	linkLive
+	linkLost
+)
+
+// Model is the Bubble Tea model of the TUI. Build it with [NewModel].
+type Model struct {
+	stream *Stream
+	engine string
+	log    *fleet.Log
+	now    time.Time
+
+	link      linkState
+	linkError string
+
+	width, height int
+	colors        theme
+	keys          keyMap
+	help          help.Model
+
+	// find is the text that the station ids on the Fleet screen contain.
+	find textinput.Model
+	// selected is the id of the selected station.
+	selected string
+}
+
+// NewModel returns the model that shows the events of stream. engine is the
+// address that the header names, and now is the time at the start.
+func NewModel(stream *Stream, engine string, now time.Time) *Model {
+	find := textinput.New()
+	find.Prompt = ""
+
+	model := &Model{
+		stream:    stream,
+		engine:    engine,
+		log:       fleet.NewLog(maxEvents),
+		now:       now,
+		link:      linkOpening,
+		linkError: "",
+		width:     0,
+		height:    0,
+		colors:    newTheme(true),
+		keys:      newKeyMap(),
+		help:      help.New(),
+		find:      find,
+		selected:  "",
+	}
+	model.setTheme(true)
+
+	return model
+}
+
+// Init starts the clock, asks for the background color of the terminal and
+// waits for the first event.
+func (m *Model) Init() tea.Cmd {
+	return tea.Batch(tea.RequestBackgroundColor, m.stream.next, tick())
+}
+
+// tick waits for the next second.
+func tick() tea.Cmd {
+	return tea.Every(time.Second, func(at time.Time) tea.Msg {
+		return tickMsg(at)
+	})
+}
+
+// Update takes one message: news of the stream, the clock, the terminal or
+// a key.
+//
+//nolint:ireturn // tea.Model asks for this signature
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case eventsMsg:
+		m.receive(msg)
+
+		return m, m.stream.next
+	case linkMsg:
+		m.setLink(msg.problem)
+
+		return m, m.stream.next
+	case tickMsg:
+		m.now = time.Time(msg)
+
+		return m, tick()
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case tea.BackgroundColorMsg:
+		m.setTheme(msg.IsDark())
+	case tea.KeyPressMsg:
+		return m, m.press(msg)
+	default:
+	}
+
+	return m, nil
+}
+
+// View draws the screen.
+func (m *Model) View() tea.View {
+	view := tea.NewView(m.render())
+	view.AltScreen = true
+	view.WindowTitle = "reference CSMS"
+
+	return view
+}
+
+// receive adds events and selects the first station when none is selected.
+func (m *Model) receive(batch eventsMsg) {
+	for _, event := range batch {
+		m.log.Append(event)
+	}
+
+	m.keepSelection()
+}
+
+// setLink records that the stream opened or broke.
+func (m *Model) setLink(problem *status.Status) {
+	if problem == nil {
+		m.link, m.linkError = linkLive, ""
+
+		return
+	}
+
+	m.link = linkLost
+	m.linkError = clean(problem.Message())
+}
+
+// setTheme picks the colors for a dark or a light terminal.
+func (m *Model) setTheme(isDark bool) {
+	m.colors = newTheme(isDark)
+	m.help.Styles.ShortKey = m.colors.key
+	m.help.Styles.ShortDesc = m.colors.faint
+	m.help.Styles.ShortSeparator = m.colors.faint
+	m.help.Styles.Ellipsis = m.colors.faint
+	m.help.ShortSeparator = "   "
+
+	styles := textinput.DefaultStyles(isDark)
+	styles.Focused.Text = m.colors.plain
+	m.find.SetStyles(styles)
+}
+
+// press takes a key. While the find field has the focus, the keys go to it.
+func (m *Model) press(msg tea.KeyPressMsg) tea.Cmd {
+	if m.find.Focused() {
+		return m.pressFind(msg)
+	}
+
+	switch {
+	case key.Matches(msg, m.keys.quit):
+		return tea.Quit
+	case key.Matches(msg, m.keys.find):
+		return m.find.Focus()
+	case key.Matches(msg, m.keys.clear):
+		m.find.Reset()
+		m.keepSelection()
+	default:
+		m.moveSelection(msg)
+	}
+
+	return nil
+}
+
+// pressFind takes a key of the find field: enter keeps the text, esc drops
+// it.
+func (m *Model) pressFind(msg tea.KeyPressMsg) tea.Cmd {
+	var cmd tea.Cmd
+
+	switch msg.String() {
+	case "ctrl+c":
+		return tea.Quit
+	case "enter":
+		m.find.Blur()
+	case "esc":
+		m.find.Blur()
+		m.find.Reset()
+	default:
+		m.find, cmd = m.find.Update(msg)
+	}
+
+	m.keepSelection()
+
+	return cmd
+}
+
+// render returns the whole screen as text.
+func (m *Model) render() string {
+	if m.width == 0 {
+		return ""
+	}
+
+	if m.width < minWidth || m.height < minHeight {
+		return lipgloss.Place(
+			m.width, m.height, lipgloss.Center, lipgloss.Center,
+			fit("Make the terminal 80 by 24 or larger.", m.width),
+		)
+	}
+
+	return strings.Join([]string{
+		m.header(),
+		m.fleetScreen(m.width, m.height-barHeight-barHeight),
+		m.footer(),
+	}, "\n")
+}
+
+// header returns the name, the screen, the engine and the state of the
+// stream.
+func (m *Model) header() string {
+	left := " " + m.colors.title.Render("⚡ reference CSMS") + "  " +
+		m.colors.active.Render(" Fleet ")
+	right := m.linkText() + "  " +
+		m.colors.strong.Render(clock(m.now)) + " "
+
+	return highlight(spread(left, right, m.width), m.colors.bar)
+}
+
+// linkText returns the state of the stream.
+func (m *Model) linkText() string {
+	engine := m.colors.faint.Render(" engine " + clean(m.engine) + "  ")
+
+	switch m.link {
+	case linkLive:
+		return paint(m.colors.available, "●") + engine +
+			m.colors.strong.Render("live")
+	case linkLost:
+		return paint(m.colors.faulted, "✕") + engine +
+			paintBold(m.colors.faulted, "retrying")
+	case linkOpening:
+		fallthrough
+	default:
+		return paint(m.colors.waiting, "◌") + engine +
+			m.colors.faint.Render("connecting")
+	}
+}
+
+// footer returns the keys that work now, or the find field.
+func (m *Model) footer() string {
+	line := " "
+
+	switch {
+	case m.find.Focused():
+		line += m.colors.key.Render("find ") + m.find.View() +
+			m.colors.faint.Render("  enter keep   esc show all")
+	case m.find.Value() != "":
+		line += m.help.ShortHelpView([]key.Binding{
+			m.keys.move, m.keys.find, m.keys.clear, m.keys.quit,
+		}) + m.colors.faint.Render("   only ") +
+			m.colors.strong.Render(clean(m.find.Value()))
+	default:
+		line += m.help.ShortHelpView([]key.Binding{
+			m.keys.move, m.keys.find, m.keys.quit,
+		})
+	}
+
+	return highlight(fit(line, m.width), m.colors.bar)
+}
