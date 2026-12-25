@@ -41,6 +41,16 @@ func (t *theme) summarize(event *events.Event) summary {
 			reply: nil,
 			ink:   t.off,
 		}
+	case *events.Event_CallRefused:
+		return summary{
+			name:  callRefused,
+			parts: present(clean(body.CallRefused.GetAction())),
+			reply: present(
+				clean(body.CallRefused.GetErrorCode()),
+				clean(body.CallRefused.GetErrorDescription()),
+			),
+			ink: t.faulted,
+		}
 	case *events.Event_BootNotification:
 		return t.summarizeBoot(body.BootNotification)
 	case *events.Event_StatusNotification:

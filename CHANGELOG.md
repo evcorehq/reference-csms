@@ -41,6 +41,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The terminal UI shows each CALL that the engine refused, with the errorCode
+  and the rule (the event `CallRefused` of OCPP 1.6).
 - OCPP 2.1. The new package `decider/ocpp21` serves its Decider API,
   `commandapi` sends its operations, `cost` gives the total cost of its
   transactions, and `renewal` renews the certificates of its stations. The

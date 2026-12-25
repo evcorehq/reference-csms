@@ -22,6 +22,9 @@ const (
 	signedFirmwareStatus = "SignedFirmwareStatusNotification"
 )
 
+// callRefused is the event of a CALL that the engine refused.
+const callRefused = "CallRefused"
+
 // Use cases of the Security Whitepaper.
 const (
 	retrieveLog          = "N01"

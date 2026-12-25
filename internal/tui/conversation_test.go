@@ -122,7 +122,7 @@ func TestConversationKeys(t *testing.T) {
 }
 
 // TestSpecOf checks that each message of the Events API has a section and a
-// quote. The two events of the connection are no messages.
+// quote. The two events of the connection and CallRefused are no messages.
 func TestSpecOf(t *testing.T) {
 	t.Parallel()
 
@@ -131,7 +131,8 @@ func TestSpecOf(t *testing.T) {
 
 	for index := range fields.Len() {
 		name := string(fields.Get(index).Message().Name())
-		isMessage := !strings.HasSuffix(name, "onnected")
+		isMessage := !strings.HasSuffix(name, "onnected") &&
+			name != callRefused
 
 		if (specOf(name).request != "") != isMessage ||
 			(quoteOf(name) != "") != isMessage {
