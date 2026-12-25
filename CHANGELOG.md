@@ -10,6 +10,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `OCPP_ENGINE_API_TOKEN` is required in both programs: the engine asks for a
+  token with each request. `OCPP_ENGINE_API_CA_FILE` turns on TLS. The new
+  package `engineapi` makes the connection.
 - golang-migrate runs the migrations (ADR 0004). `ErrInvalidMigration`,
   `ErrUnknownVersion` and `ErrChangedMigration` of package `postgres` are
   gone. The version is now in the table `reference_csms.migration`, not in

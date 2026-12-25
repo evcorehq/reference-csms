@@ -7,9 +7,15 @@
 // settings from the environment:
 //
 //	OCPP_ENGINE_API_ADDRESS
-//	                   Optional. The engine's API, as host:port (gRPC, no
-//	                   TLS). The default is localhost:8080, the engine's
-//	                   own default.
+//	                   Optional. The engine's API, as host:port (gRPC). The
+//	                   default is localhost:8080, the engine's own
+//	                   default.
+//	OCPP_ENGINE_API_TOKEN
+//	                   Required. The token of the engine's API: its
+//	                   OCPP_API_TOKEN.
+//	OCPP_ENGINE_API_CA_FILE
+//	                   Optional. A PEM file with the CAs that signed the
+//	                   certificate of the engine's API. It turns on TLS.
 //	OCPP_OPERATOR_API_ADDRESS
 //	                   Optional. The HTTP API of the reference CSMS, as
 //	                   host:port, where the commands go. The default is
@@ -33,26 +39,20 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/reference-csms/engineapi"
 	"github.com/evcorehq/reference-csms/internal/tui"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 // exitFailure is the exit code when the program fails.
 const exitFailure = 1
 
-// The environment variables that hold the settings.
-const (
-	envEngineAPIAddress   = "OCPP_ENGINE_API_ADDRESS"
-	envOperatorAPIAddress = "OCPP_OPERATOR_API_ADDRESS"
-)
+// envOperatorAPIAddress is the environment variable with the address of the
+// reference CSMS. Package engineapi reads the settings of the engine's API.
+const envOperatorAPIAddress = "OCPP_OPERATOR_API_ADDRESS"
 
-// The defaults are the default ports of the engine and of the reference
-// CSMS, on this host.
-const (
-	defaultEngineAPIAddress   = "localhost:8080"
-	defaultOperatorAPIAddress = "localhost:8081"
-)
+// defaultOperatorAPIAddress is the default port of the reference CSMS, on
+// this host.
+const defaultOperatorAPIAddress = "localhost:8081"
 
 func main() {
 	ctx, stop := signal.NotifyContext(
@@ -77,17 +77,14 @@ func run(
 	getenv func(string) string,
 	options ...tea.ProgramOption,
 ) error {
-	address := cmp.Or(getenv(envEngineAPIAddress), defaultEngineAPIAddress)
+	config := engineapi.FromEnvironment(getenv)
 	operator := tui.NewOperator(
 		cmp.Or(getenv(envOperatorAPIAddress), defaultOperatorAPIAddress),
 	)
 
-	engine, err := grpc.NewClient(
-		address,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	engine, err := engineapi.Dial(config)
 	if err != nil {
-		return fmt.Errorf("engine API: %w", err)
+		return err //nolint:wrapcheck // the error names the setting
 	}
 
 	defer func() { _ = engine.Close() }()
@@ -99,7 +96,7 @@ func run(
 	go stream.Follow(streamCtx)
 
 	program := tea.NewProgram(
-		tui.NewModel(stream, operator, address, time.Now()), options...,
+		tui.NewModel(stream, operator, config.Address, time.Now()), options...,
 	)
 
 	go func() {

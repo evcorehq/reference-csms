@@ -15,6 +15,7 @@ import (
 
 	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
+	"github.com/evcorehq/reference-csms/engineapi"
 	"github.com/evcorehq/reference-csms/internal/testutil/pgtest"
 	"github.com/evcorehq/testkit/testdb"
 	"google.golang.org/grpc"
@@ -76,7 +77,8 @@ func TestRun(t *testing.T) {
 		envDeciderListenAddress:     "127.0.0.1:0",
 		// Port 1 on the loopback address refuses the connection: no
 		// engine runs here.
-		envEngineAPIAddress: "127.0.0.1:1",
+		engineapi.EnvAddress: "127.0.0.1:1",
+		engineapi.EnvToken:   "0123456789abcdef0123456789abcdef",
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())

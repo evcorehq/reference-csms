@@ -51,6 +51,7 @@ Run the program with its database URL. It runs its migrations at start.
 
 ```sh
 go install github.com/evcorehq/reference-csms/cmd/reference-csms@latest
+export OCPP_ENGINE_API_TOKEN=<the OCPP_API_TOKEN of the engine>
 OCPP_DATABASE_URL=postgres://csms:secret@localhost:5432/csms reference-csms
 ```
 
@@ -58,14 +59,16 @@ Or build the container image:
 
 ```sh
 docker build -t reference-csms .
-docker run -p 8081:8081 -p 8082:8082 -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms reference-csms
+docker run -p 8081:8081 -p 8082:8082 -e OCPP_ENGINE_API_TOKEN -e OCPP_DATABASE_URL=postgres://csms:secret@db:5432/csms reference-csms
 ```
 
 | Setting | Required | Purpose |
 | --- | --- | --- |
 | `OCPP_DATABASE_URL` | Yes | The PostgreSQL 19 database. The tables live in the schema `reference_csms`, so the engine's database can hold them |
 | `OCPP_OPERATOR_API_LISTEN_ADDRESS` | No | Where the HTTP API listens (the token API and the operator commands), as `host:port`. Default `:8081`: the engine's API takes `:8080` and its gateway `:9000`, so the three programs can run on one host |
-| `OCPP_ENGINE_API_ADDRESS` | No | The engine's API (gRPC, no TLS), where the operator commands go, as `host:port`. Default `localhost:8080`, the engine's own default |
+| `OCPP_ENGINE_API_ADDRESS` | No | The engine's API (gRPC), where the operator commands go, as `host:port`. Default `localhost:8080`, the engine's own default |
+| `OCPP_ENGINE_API_TOKEN` | Yes | The token of the engine's API: the same value as the engine's `OCPP_API_TOKEN` |
+| `OCPP_ENGINE_API_CA_FILE` | No | PEM file with the CAs that signed the certificate of the engine's API. It turns on TLS |
 | `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the OCPP 1.6 Decider service listens (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
@@ -83,7 +86,7 @@ it with [VHS](https://github.com/charmbracelet/vhs).
 
 ```sh
 go install github.com/evcorehq/reference-csms/cmd/reference-csms-tui@latest
-OCPP_ENGINE_API_ADDRESS=localhost:8080 reference-csms-tui
+OCPP_ENGINE_API_ADDRESS=localhost:8080 OCPP_ENGINE_API_TOKEN=<token> reference-csms-tui
 ```
 
 The Fleet screen has a card for each Charge Point, with the status of each
@@ -142,6 +145,7 @@ What runs today:
 | Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table |
 | Decider service | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification Accepted (heartbeat interval 60 s), idTagInfo of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
+| Engine connection | [`engineapi`](engineapi) | The gRPC connection to the engine's APIs, with its token and TLS. Any Go CSMS can use it |
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's `.req` payload: the operations the Central System sends, without the Smart Charging profile, through the engine's OCPP 1.6 Command API; the answer is the station's `.conf` payload |
 | Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The terminal UI draws it |
 | Terminal UI | `cmd/reference-csms-tui` | The Fleet, Station, Conversation and Tokens screens, the command window and the replay ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |

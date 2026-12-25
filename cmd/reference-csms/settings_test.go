@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+
+	"github.com/evcorehq/reference-csms/engineapi"
 )
 
 // testURL is a database URL for tests that do not connect.
@@ -13,6 +15,11 @@ const testURL = "postgres://csms@db:5432/csms"
 
 func env(values map[string]string) func(string) string {
 	return func(key string) string { return values[key] }
+}
+
+// engineConfig is the engine at address, with no token.
+func engineConfig(address string) engineapi.Config {
+	return engineapi.Config{Address: address, Token: "", CAFile: ""}
 }
 
 func TestReadSettings(t *testing.T) {
@@ -30,7 +37,7 @@ func TestReadSettings(t *testing.T) {
 				DatabaseURL:              testURL,
 				OperatorAPIListenAddress: ":8081",
 				DeciderListenAddress:     ":8082",
-				EngineAPIAddress:         "localhost:8080",
+				EngineAPI:                engineConfig("localhost:8080"),
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
@@ -40,13 +47,13 @@ func TestReadSettings(t *testing.T) {
 				envDatabaseURL:              testURL,
 				envOperatorAPIListenAddress: "127.0.0.1:9081",
 				envDeciderListenAddress:     "127.0.0.1:9082",
-				envEngineAPIAddress:         "engine:8080",
+				engineapi.EnvAddress:        "engine:8080",
 			},
 			want: settings{
 				DatabaseURL:              testURL,
 				OperatorAPIListenAddress: "127.0.0.1:9081",
 				DeciderListenAddress:     "127.0.0.1:9082",
-				EngineAPIAddress:         "engine:8080",
+				EngineAPI:                engineConfig("engine:8080"),
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
@@ -60,7 +67,7 @@ func TestReadSettings(t *testing.T) {
 				DatabaseURL:              testURL,
 				OperatorAPIListenAddress: ":8081",
 				DeciderListenAddress:     ":8082",
-				EngineAPIAddress:         "localhost:8080",
+				EngineAPI:                engineConfig("localhost:8080"),
 				LogLevel:                 slog.LevelDebug,
 			},
 		},
