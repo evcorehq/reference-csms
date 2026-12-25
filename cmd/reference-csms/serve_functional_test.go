@@ -16,6 +16,7 @@ import (
 	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
 	"github.com/evcorehq/reference-csms/decider"
+	"github.com/evcorehq/reference-csms/decider/ocpp16"
 	"github.com/evcorehq/reference-csms/token"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -113,7 +114,10 @@ func TestServeStopsOnCancel(t *testing.T) {
 	go func() {
 		done <- serve(ctx, logger,
 			httpService(ctx, "api", apiListener, http.NotFoundHandler()),
-			deciderService(deciderListener, decider.New(&tokens)),
+			deciderService(
+				deciderListener,
+				ocpp16.NewServer(decider.New(&tokens), nil),
+			),
 		)
 	}()
 

@@ -10,6 +10,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `decider/ocpp16.NewServer` takes a `Signer`, which gets the Certificate
+  Signing Requests signed. Pass nil to reject them.
 - `OCPP_ENGINE_API_TOKEN` is required in both programs: the engine asks for a
   token with each request. `OCPP_ENGINE_API_CA_FILE` turns on TLS. The new
   package `engineapi` makes the connection.
@@ -22,6 +24,14 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Certificate renewal (OCPP 1.6 Security Whitepaper, use cases A02 and A03).
+  The new package `renewal` checks the Certificate Signing Request of a Charge
+  Point, signs it with a test Certificate Authority and sends the certificate.
+  `OCPP_STATION_CA_CERT_FILE` and `OCPP_STATION_CA_KEY_FILE` name the files of
+  the authority (ADR 0005). Without them every request is Rejected.
+- Package `commandapi` and the terminal UI: the operator can send
+  CertificateSigned and ExtendedTriggerMessage, so every operation of the
+  Command API is there.
 - Package `commandapi`: the operator can send the operations of the Smart
   Charging profile: ClearChargingProfile, GetCompositeSchedule and
   SetChargingProfile. The terminal UI has them in its command window, which can

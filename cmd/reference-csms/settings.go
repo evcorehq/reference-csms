@@ -14,6 +14,8 @@ const (
 	envOperatorAPIListenAddress = "OCPP_OPERATOR_API_LISTEN_ADDRESS"
 	envDeciderListenAddress     = "OCPP_DECIDER_LISTEN_ADDRESS"
 	envLogLevel                 = "OCPP_LOG_LEVEL"
+	envStationCACertFile        = "OCPP_STATION_CA_CERT_FILE"
+	envStationCAKeyFile         = "OCPP_STATION_CA_KEY_FILE"
 )
 
 // defaultOperatorAPIListenAddress is the address of the operator API (the
@@ -30,6 +32,13 @@ const defaultDeciderListenAddress = ":8082"
 // errMissingDatabaseURL is returned when OCPP_DATABASE_URL is not set.
 var errMissingDatabaseURL = errors.New(envDatabaseURL + " is required")
 
+// errHalfStationCA is returned when only one file of the Certificate Authority
+// is set.
+var errHalfStationCA = errors.New(
+	envStationCACertFile + " and " + envStationCAKeyFile +
+		" go together: set both, or neither",
+)
+
 // settings are the settings of the reference CSMS. Each one changes
 // infrastructure only.
 type settings struct {
@@ -41,6 +50,10 @@ type settings struct {
 	DeciderListenAddress string
 	// EngineAPI holds the settings of the engine's API.
 	EngineAPI engineapi.Config
+	// StationCACertFile is OCPP_STATION_CA_CERT_FILE.
+	StationCACertFile string
+	// StationCAKeyFile is OCPP_STATION_CA_KEY_FILE.
+	StationCAKeyFile string
 	// LogLevel is OCPP_LOG_LEVEL.
 	LogLevel slog.Level
 }
@@ -52,6 +65,8 @@ func readSettings(getenv func(string) string) (settings, error) {
 		OperatorAPIListenAddress: getenv(envOperatorAPIListenAddress),
 		DeciderListenAddress:     getenv(envDeciderListenAddress),
 		EngineAPI:                engineapi.FromEnvironment(getenv),
+		StationCACertFile:        getenv(envStationCACertFile),
+		StationCAKeyFile:         getenv(envStationCAKeyFile),
 		LogLevel:                 slog.LevelInfo,
 	}
 
@@ -65,6 +80,10 @@ func readSettings(getenv func(string) string) (settings, error) {
 
 	if read.DatabaseURL == "" {
 		return settings{}, errMissingDatabaseURL
+	}
+
+	if (read.StationCACertFile == "") != (read.StationCAKeyFile == "") {
+		return settings{}, errHalfStationCA
 	}
 
 	level := getenv(envLogLevel)

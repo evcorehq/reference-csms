@@ -17,7 +17,8 @@
 // GetLocalListVersion, RemoteStartTransaction, RemoteStopTransaction,
 // ReserveNow, Reset, SendLocalList, SetChargingProfile, TriggerMessage,
 // UnlockConnector and UpdateFirmware. It can also be one of the OCPP 1.6
-// Security Whitepaper: DeleteCertificate, GetInstalledCertificateIds, GetLog,
+// Security Whitepaper: CertificateSigned, DeleteCertificate,
+// ExtendedTriggerMessage, GetInstalledCertificateIds, GetLog,
 // InstallCertificate and SignedUpdateFirmware.
 //
 // The body is the JSON payload of the action's .req message, written as the

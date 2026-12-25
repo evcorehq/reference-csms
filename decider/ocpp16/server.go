@@ -31,16 +31,28 @@ type Server struct {
 	apidecider.UnimplementedDeciderServiceServer
 
 	decider *decider.Decider
+	signer  Signer
+}
+
+// Signer gets the Certificate Signing Requests of the Charge Points signed. A
+// renewal.Renewer is one.
+type Signer interface {
+	// SignCertificate accepts the csr of a SignCertificate.req and returns
+	// before it is signed. An error means that it is not accepted.
+	SignCertificate(ctx context.Context, stationID, csr string) error
 }
 
 var _ apidecider.DeciderServiceServer = (*Server)(nil)
 
-// NewServer returns a Server that answers from dec.
-func NewServer(dec *decider.Decider) *Server {
+// NewServer returns a Server that answers from dec, and gives the Certificate
+// Signing Requests to signer. A nil signer means that this CSMS has no
+// Certificate Authority: it rejects every request.
+func NewServer(dec *decider.Decider, signer Signer) *Server {
 	return &Server{
 		UnimplementedDeciderServiceServer: apidecider.
 			UnimplementedDeciderServiceServer{},
 		decider: dec,
+		signer:  signer,
 	}
 }
 
@@ -114,6 +126,27 @@ func (*Server) DataTransfer(
 		Status: types.DataTransferStatus_DATA_TRANSFER_STATUS_UNKNOWN_VENDOR_ID,
 		Data:   nil,
 	}, nil
+}
+
+// SignCertificate answers Accepted when the Signer accepts the request, and
+// Rejected otherwise (OCPP 1.6 Security Whitepaper, A02.FR.11 and A02.FR.12).
+func (s *Server) SignCertificate(
+	ctx context.Context,
+	request *apidecider.SignCertificateRequest,
+) (*apidecider.SignCertificateResponse, error) {
+	answer := apidecider.GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
+
+	if s.signer != nil {
+		err := s.signer.SignCertificate(
+			ctx, request.GetStationId(), request.GetCsr(),
+		)
+		if err == nil {
+			answer = apidecider.
+				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
+		}
+	}
+
+	return &apidecider.SignCertificateResponse{Status: answer}, nil
 }
 
 // idTagInfo returns the idTagInfo of idTag from the token table. An idTag

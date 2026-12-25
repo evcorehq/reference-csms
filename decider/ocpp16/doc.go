@@ -15,6 +15,9 @@
 //     hold is Invalid: OCPP 1.6 has no status Unknown (section 7.2).
 //   - DataTransfer: UnknownVendorId, because the reference CSMS implements
 //     no vendor extension (section 4.3).
+//   - SignCertificate: Accepted when the [Signer] accepts the request, and
+//     Rejected otherwise or without a Signer (OCPP 1.6 Security Whitepaper,
+//     use cases A02 and A03).
 //
 // When the token table fails, the Server answers the call with the gRPC
 // code Unavailable and never guesses a status. The engine then sends the

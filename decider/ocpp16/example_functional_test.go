@@ -24,7 +24,7 @@ func ExampleServer_Authorize() {
 		ctx, token.Token{ID: "04A2B3C4", Status: token.StatusAccepted},
 	)
 
-	server := ocpp16.NewServer(decider.New(&tokens))
+	server := ocpp16.NewServer(decider.New(&tokens), nil)
 
 	for _, idTag := range []string{"04a2b3c4", "FFFFFFFF"} {
 		answer, err := server.Authorize(ctx, &apidecider.AuthorizeRequest{

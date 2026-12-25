@@ -5,6 +5,7 @@ package commandapi_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -18,6 +19,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
+
+// rejectedConf is a .conf with the status Rejected.
+const rejectedConf = `{"status":"Rejected"}`
 
 // fakeConn is a connection to an engine that keeps the last RPC and answers
 // it with answer, in protobuf JSON.
@@ -107,7 +111,7 @@ func securityExchanges() map[string]exchange {
 			protoReq: `"certificateType":"CERTIFICATE_USE_ENUM_TYPE_` +
 				`MANUFACTURER_ROOT_CERTIFICATE","certificate":"PEM"`,
 			protoConf: `{"status":"CERTIFICATE_STATUS_ENUM_TYPE_REJECTED"}`,
-			conf:      `{"status":"Rejected"}`,
+			conf:      rejectedConf,
 		},
 		"SignedUpdateFirmware": {
 			req: `{"requestId":4,"firmware":{"location":` +
@@ -125,6 +129,28 @@ func securityExchanges() map[string]exchange {
 	}
 }
 
+// renewalExchanges holds the operations that renew the certificate of a Charge
+// Point (use cases A02 and A03 of the whitepaper).
+func renewalExchanges() map[string]exchange {
+	return map[string]exchange{
+		"CertificateSigned": {
+			req:      `{"certificateChain":"PEM"}`,
+			protoReq: `"certificateChain":"PEM"`,
+			protoConf: `{"status":` +
+				`"CERTIFICATE_SIGNED_STATUS_ENUM_TYPE_REJECTED"}`,
+			conf: rejectedConf,
+		},
+		"ExtendedTriggerMessage": {
+			req: `{"requestedMessage":"SignChargePointCertificate"}`,
+			protoReq: `"requestedMessage":"MESSAGE_TRIGGER_ENUM_TYPE_` +
+				`SIGN_CHARGE_POINT_CERTIFICATE"`,
+			protoConf: `{"status":` +
+				`"TRIGGER_MESSAGE_STATUS_ENUM_TYPE_NOT_IMPLEMENTED"}`,
+			conf: `{"status":"NotImplemented"}`,
+		},
+	}
+}
+
 // exchanges holds the operations of the Reservation, Local Auth List
 // Management, Firmware Management and Remote Trigger profiles (OCPP 1.6,
 // section 3.3).
@@ -134,7 +160,7 @@ func exchanges() map[string]exchange {
 			req:       `{"reservationId":7}`,
 			protoReq:  `"reservationId":7`,
 			protoConf: `{"status":"CANCEL_RESERVATION_STATUS_REJECTED"}`,
-			conf:      `{"status":"Rejected"}`,
+			conf:      rejectedConf,
 		},
 		"GetDiagnostics": {
 			req: `{"location":"ftp://example.com","retries":2,` +
@@ -264,7 +290,10 @@ func TestOtherProfiles(t *testing.T) {
 func TestSecurityOperations(t *testing.T) {
 	t.Parallel()
 
-	for action, want := range securityExchanges() {
+	all := securityExchanges()
+	maps.Copy(all, renewalExchanges())
+
+	for action, want := range all {
 		t.Run(action, func(t *testing.T) {
 			t.Parallel()
 			checkExchange(t, action, want)
