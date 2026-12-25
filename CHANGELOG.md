@@ -38,9 +38,12 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
-- The total cost of a transaction of OCPP 2.0.1 goes to the station when the
-  transaction ends (I03.FR.02). The new package `cost` gives it, with the price
+- A station of OCPP 2.0.1 gets the running cost of a transaction with each
+  meter reading (I02.FR.01), and the final cost when the transaction ends
+  (I03.FR.02). The new package `cost` gives it, with the price
   in `OCPP_PRICE_PER_KWH`.
+- `commandapi` answers 409 when the engine does not send a command because the
+  station is not accepted (OCPP 2.0.1, B02.FR.05 and B03.FR.03).
 - `commandapi` sends a list that is longer than the `ItemsPerMessage` of a
   Charging Station of OCPP 2.0.1 as several requests (N06.FR.04). Commands to one
   station run one after the other.

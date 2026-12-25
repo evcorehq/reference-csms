@@ -54,9 +54,9 @@ const signAccepted = types.
 const signRejected = types.
 	GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
 
-// ended is the eventType of the last event of a transaction.
-const ended = types.
-	TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_ENDED
+// started is the eventType of the first event of a transaction.
+const started = types.
+	TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_STARTED
 
 // v2gCertificate is the certificateType for ISO 15118.
 //
@@ -76,14 +76,15 @@ type Server struct {
 	signer  Signer
 }
 
-// Costs gives the total cost of a transaction. A cost.Calculator is one.
+// Costs gives the cost of a transaction. A cost.Calculator is one.
 type Costs interface {
-	// TotalCost returns the total cost of the transaction that ended ends,
-	// as a decimal. It returns false when the cost is not known.
+	// TotalCost returns the cost of the transaction up to event, as a
+	// decimal: the running cost for Updated, the final cost for Ended. It
+	// returns false when the cost is not known.
 	TotalCost(
 		ctx context.Context,
 		stationID string,
-		ended *messages.TransactionEventRequest,
+		event *messages.TransactionEventRequest,
 	) (string, bool)
 }
 
@@ -163,8 +164,9 @@ func (s *Server) Authorize(
 }
 
 // TransactionEvent answers the idTokenInfo of the idToken, when the event has
-// one (E01.FR.12), and the totalCost when the event ends the transaction and
-// the cost is known (I03.FR.02).
+// one (E01.FR.12), and the totalCost when it is known: the running cost when
+// the eventType is Updated (I02.FR.01), the final cost when it is Ended
+// (I03.FR.02).
 func (s *Server) TransactionEvent(
 	ctx context.Context,
 	request *apidecider.TransactionEventRequest,
@@ -180,7 +182,7 @@ func (s *Server) TransactionEvent(
 		answer.IdTokenInfo = info
 	}
 
-	if s.costs != nil && request.GetRequest().GetEventType() == ended {
+	if s.costs != nil && request.GetRequest().GetEventType() != started {
 		total, isKnown := s.costs.TotalCost(
 			ctx, request.GetStationId(), request.GetRequest(),
 		)

@@ -25,7 +25,8 @@ type Tariff struct {
 }
 
 // NewTariff returns the Tariff with the given price for each kWh: a decimal
-// such as "0.25", in the currency of the station, and "0" for free. It returns
+// such as "0.25", with taxes, in the currency of the station, and "0" for free.
+// It returns
 // [ErrInvalidPrice] for any other text.
 func NewTariff(perKWh string) (Tariff, error) {
 	price, isNumber := new(big.Rat).SetString(perKWh)

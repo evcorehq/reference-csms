@@ -1,15 +1,20 @@
-// Package cost gives the total cost of a transaction of OCPP 2.0.1 (use case
-// I03, Show EV Driver Final Total Cost After Charging).
+// Package cost gives the running and the final cost of a transaction of OCPP
+// 2.0.1 (use cases I02 and I03, Show EV Driver Running Total Cost During
+// Charging and Final Total Cost After Charging).
 //
+// The CSMS returns the running cost in the field totalCost of the answer to a
+// TransactionEventRequest with eventType Updated (I02.FR.01).
 // "When Total Cost is known to the CSMS", the CSMS sends it in the field
 // totalCost of the answer to the TransactionEventRequest that ends the
-// transaction (I03.FR.02). [Calculator.TotalCost] gives it: the energy of the
-// transaction times one price per kWh.
+// transaction (I03.FR.02). [Calculator.TotalCost] gives both: the energy of
+// the transaction so far, times one price per kWh. The field includes taxes, so
+// the price must include them too.
 //
 // The energy is the difference between the first and the last value of the
 // measurand Energy.Active.Import.Register. The last one must be in the event
-// that ends the transaction. The first one can be in an earlier event, which
-// the Calculator reads from the engine, with its Data API.
+// that the CSMS answers, because the cost is the one at that moment. The first
+// one can be in an earlier event, which the Calculator reads from the engine,
+// with its Data API.
 //
 // # When the cost is not known
 //
