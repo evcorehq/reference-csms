@@ -11,6 +11,7 @@ import (
 	"github.com/evcorehq/ocppapi/admin"
 	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
 	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
+	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -54,6 +55,8 @@ var operations = map[string]protoreflect.MethodDescriptors{
 	"ocpp1.6": command16.File_ocppapi_ocpp16_command_v1_command_proto.
 		Services().ByName(commandService).Methods(),
 	"ocpp2.0.1": command201.File_ocppapi_ocpp201_command_v1_command_proto.
+		Services().ByName(commandService).Methods(),
+	"ocpp2.1": command21.File_ocppapi_ocpp21_command_v1_command_proto.
 		Services().ByName(commandService).Methods(),
 }
 
@@ -200,8 +203,6 @@ func (h handler) call(
 		proto.Merge(answer, part)
 	}
 
-	h.limits.learn(stationID, answer)
-
 	body, err := writeConf(answer)
 	if err != nil {
 		writeError(writer, http.StatusBadGateway, msgEngine)
@@ -209,6 +210,7 @@ func (h handler) call(
 		return
 	}
 
+	h.limits.learn(stationID, string(operation.Name()), body)
 	writeJSON(writer, http.StatusOK, body)
 }
 

@@ -1,0 +1,52 @@
+package renewal
+
+import (
+	"context"
+
+	"github.com/evcorehq/ocppapi/ocpp21/command"
+	"github.com/evcorehq/ocppapi/ocpp21/types"
+	"google.golang.org/grpc"
+)
+
+// Commands21 sends a signed certificate to a Charging Station. The client of
+// the Command API of OCPP 2.1 is one.
+type Commands21 interface {
+	CertificateSigned(
+		ctx context.Context,
+		request *command.CertificateSignedRequest,
+		options ...grpc.CallOption,
+	) (*command.CertificateSignedResponse, error)
+}
+
+// The status Accepted and the certificateType of the certificates that a
+// [Renewer] gets signed.
+//
+//nolint:revive // the generated names are long
+const (
+	accepted21 = types.
+			CertificateSignedStatusEnumType_CERTIFICATE_SIGNED_STATUS_ENUM_TYPE_ACCEPTED
+	stationCertificate21 = types.
+				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
+)
+
+// OCPP21 returns the Sender for the Charging Stations of OCPP 2.1. It sets
+// the certificateType to ChargingStationCertificate (A02.FR.14), and sends
+// the requestId of the request (A02.FR.25).
+func OCPP21(commands Commands21) Sender {
+	return func(
+		ctx context.Context, stationID, chain string, requestID *int32,
+	) (bool, error) {
+		answer, err := commands.CertificateSigned(
+			ctx, &command.CertificateSignedRequest{
+				StationId:        stationID,
+				CertificateChain: chain,
+				CertificateType:  stationCertificate21,
+				RequestId:        requestID,
+				CustomData:       nil,
+			},
+		)
+
+		//nolint:wrapcheck // the Renewer wraps it
+		return answer.GetStatus() == accepted21, err
+	}
+}

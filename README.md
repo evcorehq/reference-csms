@@ -6,8 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 `reference-csms` is a small CSMS on top of the evcore OCPP engine: a
-Decider with a token table, a token API and operator commands, for OCPP 1.6
-and OCPP 2.0.1.
+Decider with a token table, a token API and operator commands, for OCPP 1.6,
+OCPP 2.0.1 and OCPP 2.1.
 
 > **Status:** in development, before v1.0.0. The API can change in any
 > commit. Other repositories pin this module by commit until v1.0.0.
@@ -70,9 +70,9 @@ docker run -p 8081:8081 -p 8082:8082 -e OCPP_ENGINE_API_TOKEN -e OCPP_DATABASE_U
 | `OCPP_ENGINE_API_ADDRESS` | No | The engine's API (gRPC), where the operator commands go, as `host:port`. Default `localhost:8080`, the engine's own default |
 | `OCPP_ENGINE_API_TOKEN` | Yes | The token of the engine's API: the same value as the engine's `OCPP_API_TOKEN` |
 | `OCPP_ENGINE_API_CA_FILE` | No | PEM file with the CAs that signed the certificate of the engine's API. It turns on TLS |
-| `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the Decider services of OCPP 1.6 and OCPP 2.0.1 listen (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
-| `OCPP_STATION_CA_CERT_FILE`, `OCPP_STATION_CA_KEY_FILE` | No | PEM files with the certificate and the private key of a test Certificate Authority, which signs the new certificates of the stations. Set both, or neither: then every `SignCertificate.req` of OCPP 1.6 and `SignCertificateRequest` of OCPP 2.0.1 is Rejected |
-| `OCPP_PRICE_PER_KWH` | No | The price of one kWh with taxes, as a decimal such as `0.25`. With it a station of OCPP 2.0.1 gets the running cost with each meter reading of a transaction, and the final cost when it ends. `0` makes every transaction free. Without it the cost is not known, and the station gets none |
+| `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the Decider services of OCPP 1.6, OCPP 2.0.1 and OCPP 2.1 listen (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
+| `OCPP_STATION_CA_CERT_FILE`, `OCPP_STATION_CA_KEY_FILE` | No | PEM files with the certificate and the private key of a test Certificate Authority, which signs the new certificates of the stations. Set both, or neither: then every `SignCertificate.req` of OCPP 1.6 and `SignCertificateRequest` of OCPP 2.0.1 and 2.1 is Rejected |
+| `OCPP_PRICE_PER_KWH` | No | The price of one kWh with taxes, as a decimal such as `0.25`. With it a station of OCPP 2.0.1 or 2.1 gets the running cost with each meter reading of a transaction, and the final cost when it ends. `0` makes every transaction free. Without it the cost is not known, and the station gets none |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
 ### Terminal UI
@@ -151,12 +151,13 @@ What runs today:
 | Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table, and the boot of a station from the boot answers |
 | Decider service, OCPP 1.6 | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification from the boot answers, idTagInfo with parentIdTag of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId, SignCertificate Accepted when `renewal` accepts the request |
 | Decider service, OCPP 2.0.1 | [`decider/ocpp201`](decider/ocpp201) | The OCPP 2.0.1 DeciderService of `ocppapi` over gRPC: BootNotification from the boot answers, idTokenInfo with groupIdToken of Authorize and TransactionEvent from the token table (unknown idToken: Unknown; type NoAuthorization: Accepted), the running and the final totalCost of a transaction from `cost`, DataTransfer UnknownVendorId, SignCertificate Accepted when `renewal` accepts the request |
-| Total cost | [`cost`](cost) | The running and the final cost of a transaction of OCPP 2.0.1: its energy, from the engine's Data API, times one price per kWh |
+| Decider service, OCPP 2.1 | [`decider/ocpp21`](decider/ocpp21) | The OCPP 2.1 DeciderService of `ocppapi` over gRPC. It answers as the one of OCPP 2.0.1 does, and the certificate goes back with the `requestId` of the request (A02.FR.25) |
+| Total cost | [`cost`](cost) | The running and the final cost of a transaction of OCPP 2.0.1 or 2.1: its energy, from the engine's Data API, times one price per kWh |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Boot answer API | [`bootapi`](bootapi) | Read and set the boot answer of a station over HTTP, in JSON |
 | Engine connection | [`engineapi`](engineapi) | The gRPC connection to the engine's APIs, with its token and TLS. Any Go CSMS can use it |
-| Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's request payload: the operations the CSMS sends in the OCPP version of the station, through the engine's Command API; the answer is the station's response payload. It splits a list that is longer than the station's `ItemsPerMessage` (OCPP 2.0.1) |
-| Certificate renewal | [`renewal`](renewal) | Checks the Certificate Signing Request of a station of OCPP 1.6 or OCPP 2.0.1, signs it with a test Certificate Authority and sends the certificate with CertificateSigned ([ADR 0005](docs/adr/0005-test-certificate-authority.md)) |
+| Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's request payload: the operations the CSMS sends in the OCPP version of the station, through the engine's Command API; the answer is the station's response payload. It splits a list that is longer than the station's `ItemsPerMessage` (OCPP 2.0.1 and 2.1) |
+| Certificate renewal | [`renewal`](renewal) | Checks the Certificate Signing Request of a station, signs it with a test Certificate Authority and sends the certificate with CertificateSigned ([ADR 0005](docs/adr/0005-test-certificate-authority.md)) |
 | Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The terminal UI draws it |
 | Terminal UI | `cmd/reference-csms-tui` | The Fleet, Station, Conversation and Tokens screens, the command window and the replay ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
 
@@ -188,7 +189,7 @@ curl -X DELETE localhost:8081/tokens/card-1
 | --- | --- |
 | `GET /tokens` | 200, every token, ordered by id in lower case |
 | `GET /tokens/{id}` | 200, the token; 404 when there is none |
-| `PUT /tokens/{id}` with `{"status": "...", "groupId": "..."}` | `groupId` is optional: parentIdTag in OCPP 1.6, groupIdToken in OCPP 2.0.1. 200, the token stored; it adds the token or replaces the one with the same id, in any case |
+| `PUT /tokens/{id}` with `{"status": "...", "groupId": "..."}` | `groupId` is optional: parentIdTag in OCPP 1.6, groupIdToken in OCPP 2.0.1 and 2.1. 200, the token stored; it adds the token or replaces the one with the same id, in any case |
 | `DELETE /tokens/{id}` | 204; 404 when there is none |
 
 The answer that a station gets when it boots, with `curl`. Without one the
@@ -211,10 +212,10 @@ curl -X POST localhost:8081/stations/CP001/commands/Reset -d '{"type":"Soft"}'
 
 The OCPP version is the one of the last connection of the station. The
 operations are those that the CSMS sends in that version, for example
-`ChangeConfiguration` in OCPP 1.6 and `SetVariables` in OCPP 2.0.1. The
+`ChangeConfiguration` in OCPP 1.6 and `SetVariables` in OCPP 2.0.1 and 2.1. The
 answer is 400 for a payload the spec refuses, 404 for a station that the
 engine does not have or an action that its version does not have, 409 when
-the station is not accepted yet, so OCPP 2.0.1 forbids the command, 502 when
+the station is not accepted yet, so OCPP 2.x forbids the command, 502 when
 the station answers with a CALLERROR, 503 when the station is not connected
 and 504 when it does not answer in time.
 

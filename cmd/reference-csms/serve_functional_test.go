@@ -19,6 +19,7 @@ import (
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/decider/ocpp16"
 	"github.com/evcorehq/reference-csms/decider/ocpp201"
+	"github.com/evcorehq/reference-csms/decider/ocpp21"
 	"github.com/evcorehq/reference-csms/token"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -121,6 +122,7 @@ func TestServeStopsOnCancel(t *testing.T) {
 			deciderService(deciderListener, deciders{
 				ocpp16:  ocpp16.NewServer(answers, nil),
 				ocpp201: ocpp201.NewServer(answers, nil, nil),
+				ocpp21:  ocpp21.NewServer(answers, nil, nil),
 			}),
 		)
 	}()

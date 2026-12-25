@@ -119,6 +119,11 @@ linters:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax
     rules:
+      # Each OCPP version has its own Go types, so the code of OCPP 2.0.1 and
+      # 2.1 reads alike.
+      - path: (ocpp|sender)(201|21)?(_functional_test)?(/[a-z_]+)?\.go$
+        linters:
+          - dupl
       # An enumeration constant takes its name and its value from the
       # spec, so a long one cannot be shortened or wrapped.
       - linters:

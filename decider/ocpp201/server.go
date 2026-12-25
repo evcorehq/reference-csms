@@ -76,7 +76,7 @@ type Server struct {
 	signer  Signer
 }
 
-// Costs gives the cost of a transaction. A cost.Calculator is one.
+// Costs gives the cost of a transaction. A cost.Calculator201 is one.
 type Costs interface {
 	// TotalCost returns the cost of the transaction up to event, as a
 	// decimal: the running cost for Updated, the final cost for Ended. It

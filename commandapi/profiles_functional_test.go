@@ -297,8 +297,8 @@ func checkExchange(
 	}
 }
 
-// exchanges201 holds operations of OCPP 2.0.1. The fields of the two differ
-// in what the payload converter does: enumerations, nested objects, a
+// exchanges201 holds operations of OCPP 2.0.1 and 2.1. Their fields differ in
+// what the payload converter does: enumerations, nested objects, a
 // decimal, customData, an empty list and an enumeration that is not set.
 func exchanges201() map[string]exchange {
 	const notFound = "GET_INSTALLED_CERTIFICATE_STATUS_ENUM_TYPE_NOT_FOUND"
@@ -339,15 +339,17 @@ func exchanges201() map[string]exchange {
 	}
 }
 
-// A station whose last connection used OCPP 2.0.1 gets the commands of OCPP
-// 2.0.1.
-func TestOCPP201(t *testing.T) {
+// A station whose last connection used OCPP 2.0.1 or 2.1 gets the commands of
+// that version. The two have the same payloads here.
+func TestOCPP2(t *testing.T) {
 	t.Parallel()
 
 	for action, want := range exchanges201() {
-		t.Run(action, func(t *testing.T) {
-			t.Parallel()
-			checkExchange(t, ocpp201, action, want)
-		})
+		for _, version := range []string{ocpp201, ocpp21} {
+			t.Run(version+" "+action, func(t *testing.T) {
+				t.Parallel()
+				checkExchange(t, version, action, want)
+			})
+		}
 	}
 }

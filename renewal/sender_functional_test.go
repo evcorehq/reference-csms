@@ -66,7 +66,9 @@ func TestOCPP201(t *testing.T) {
 	} {
 		commands := &commands201{err: test.err, got: nil, status: test.status}
 
-		got, err := renewal.OCPP201(commands)(t.Context(), stationID, chain)
+		got, err := renewal.OCPP201(commands)(
+			t.Context(), stationID, chain, nil,
+		)
 		if got != test.want || !errors.Is(err, test.err) {
 			t.Errorf("%v: %t, %v; want %t, %v",
 				test.status, got, err, test.want, test.err)

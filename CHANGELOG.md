@@ -10,6 +10,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `cost.NewCalculator` and `cost.Transactions` are now `cost.NewCalculator201`
+  and `cost.Transactions201`, next to the ones of OCPP 2.1.
+- `renewal.Sender` takes the requestId of the request, or nil.
 - `decider/ocpp201.NewServer` takes a `Costs`, which gives the total cost of a
   transaction, and a `Signer`. Pass nil for a cost that is not known, and to
   reject the Certificate Signing Requests.
@@ -38,6 +41,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- OCPP 2.1. The new package `decider/ocpp21` serves its Decider API,
+  `commandapi` sends its operations, `cost` gives the total cost of its
+  transactions, and `renewal` renews the certificates of its stations. The
+  certificate goes back with the requestId of the request (A02.FR.25).
 - A station of OCPP 2.0.1 gets the running cost of a transaction with each
   meter reading (I02.FR.01), and the final cost when the transaction ends
   (I03.FR.02). The new package `cost` gives it, with the price

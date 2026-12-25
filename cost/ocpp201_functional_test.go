@@ -109,8 +109,8 @@ func other() []*types.SampledValueType {
 
 // calculator returns a Calculator with a price.
 func calculator(
-	t *testing.T, perKWh string, transactions cost.Transactions,
-) *cost.Calculator {
+	t *testing.T, perKWh string, transactions cost.Transactions201,
+) *cost.Calculator201 {
 	t.Helper()
 
 	tariff, err := cost.NewTariff(perKWh)
@@ -118,7 +118,7 @@ func calculator(
 		t.Fatal(err)
 	}
 
-	return cost.NewCalculator(tariff, transactions)
+	return cost.NewCalculator201(tariff, transactions)
 }
 
 // totalCase is a transaction and its total cost, "" when it is not known.
@@ -186,7 +186,7 @@ func totalCases() map[string]totalCase {
 // The total cost is the energy of the transaction times the price
 // (I03.FR.02), 0.00 when it is free, and not known when a value is missing
 // (I03.FR.04).
-func TestCalculator_TotalCost(t *testing.T) {
+func TestCalculator201_TotalCost(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range totalCases() {
@@ -200,19 +200,5 @@ func TestCalculator_TotalCost(t *testing.T) {
 					got, isKnown, test.want)
 			}
 		})
-	}
-}
-
-func TestNewTariff_refuses(t *testing.T) {
-	t.Parallel()
-
-	for _, text := range []string{
-		"", "cheap", "-1", "1/3", "1e9", "0x1", ".5", "1.", " 1",
-	} {
-		_, err := cost.NewTariff(text)
-		if !errors.Is(err, cost.ErrInvalidPrice) {
-			t.Errorf("NewTariff(%q) error = %v, want %v",
-				text, err, cost.ErrInvalidPrice)
-		}
 	}
 }

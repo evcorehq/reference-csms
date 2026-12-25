@@ -2,15 +2,7 @@ package cost
 
 import (
 	"math/big"
-
-	"github.com/evcorehq/ocppapi/ocpp201/messages"
-	"github.com/evcorehq/ocppapi/ocpp201/types"
 )
-
-// register is the measurand of the energy that a vehicle took. A sampled value
-// without a measurand has this one (SampledValueType, field measurand).
-const register = types.
-	MeasurandEnumType_MEASURAND_ENUM_TYPE_ENERGY_ACTIVE_IMPORT_REGISTER
 
 // The units of an energy register. Wh is the default (UnitOfMeasureType).
 const (
@@ -25,69 +17,32 @@ const maxMultiplier = 12
 // ten is the base of the exponent of a unit.
 const ten = 10
 
-// readings returns the values of the energy register in the events, in Wh and
-// in the order of the events.
-func readings(events ...*messages.TransactionEventRequest) []*big.Rat {
-	found := []*big.Rat{}
+// energyOf returns the energy of a value of the energy register, in Wh, or nil
+// when it is no energy. An empty unit is the default.
+func energyOf(value, unit string, multiplier int32) *big.Rat {
+	energy, isNumber := new(big.Rat).SetString(value)
 
-	for _, event := range events {
-		for _, meterValue := range event.GetMeterValue() {
-			found = append(found, energies(meterValue)...)
-		}
-	}
-
-	return found
-}
-
-// energies returns the values of the energy register in meterValue, in Wh.
-func energies(meterValue *types.MeterValueType) []*big.Rat {
-	found := []*big.Rat{}
-
-	for _, sample := range meterValue.GetSampledValue() {
-		if value := energyOf(sample); value != nil {
-			found = append(found, value)
-		}
-	}
-
-	return found
-}
-
-// energyOf returns the energy of a sampled value, in Wh, or nil when it is no
-// value of the energy register of all phases.
-func energyOf(sample *types.SampledValueType) *big.Rat {
-	isRegister := sample.GetMeasurand() == register ||
-		sample.GetMeasurand() ==
-			types.MeasurandEnumType_MEASURAND_ENUM_TYPE_UNSPECIFIED
-
-	if !isRegister || sample.GetPhase() !=
-		types.PhaseEnumType_PHASE_ENUM_TYPE_UNSPECIFIED {
-		return nil
-	}
-
-	value, isNumber := new(big.Rat).SetString(sample.GetValue())
-	factor := factorOf(sample.GetUnitOfMeasure())
-
+	factor := factorOf(unit, multiplier)
 	if !isNumber || factor == nil {
 		return nil
 	}
 
-	return value.Mul(value, factor)
+	return energy.Mul(energy, factor)
 }
 
 // factorOf returns the number of Wh in one unit, or nil when unit is no unit of
 // energy.
-func factorOf(unit *types.UnitOfMeasureType) *big.Rat {
+func factorOf(unit string, multiplier int32) *big.Rat {
 	factor := big.NewRat(one, one)
 
-	switch {
-	case unit == nil || unit.Unit == nil || unit.GetUnit() == unitWh:
-	case unit.GetUnit() == unitKWh:
+	switch unit {
+	case "", unitWh:
+	case unitKWh:
 		factor.SetInt64(wattHours)
 	default:
 		return nil
 	}
 
-	multiplier := unit.GetMultiplier()
 	if multiplier > maxMultiplier || multiplier < -maxMultiplier {
 		return nil
 	}
