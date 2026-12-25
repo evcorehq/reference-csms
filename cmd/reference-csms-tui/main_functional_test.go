@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/reference-csms/engineapi"
 	"google.golang.org/grpc"
 )
 
@@ -81,7 +82,13 @@ func TestRun(t *testing.T) {
 	go func() {
 		ended <- run(
 			t.Context(),
-			func(string) string { return listener.Addr().String() },
+			func(name string) string {
+				if name == engineapi.EnvCAFile {
+					return ""
+				}
+
+				return listener.Addr().String()
+			},
 			tea.WithInput(keys),
 			tea.WithOutput(terminal),
 			tea.WithWindowSize(100, 30),
@@ -107,7 +114,13 @@ func TestRun(t *testing.T) {
 func TestRunBadAddress(t *testing.T) {
 	t.Parallel()
 
-	err := run(t.Context(), func(string) string { return "%zz://" })
+	err := run(t.Context(), func(name string) string {
+		if name == engineapi.EnvCAFile {
+			return ""
+		}
+
+		return "%zz://"
+	})
 	if err == nil {
 		t.Error("run with a wrong address: error = nil")
 	}

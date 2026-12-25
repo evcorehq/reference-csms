@@ -15,8 +15,14 @@
 //	                   is :8081.
 //	OCPP_ENGINE_API_ADDRESS
 //	                   Optional. The engine's API, as host:port, where the
-//	                   operator commands go (gRPC, no TLS). The default is
+//	                   operator commands go (gRPC). The default is
 //	                   localhost:8080, the engine's own default.
+//	OCPP_ENGINE_API_TOKEN
+//	                   Required. The token of the engine's API: its
+//	                   OCPP_API_TOKEN.
+//	OCPP_ENGINE_API_CA_FILE
+//	                   Optional. A PEM file with the CAs that signed the
+//	                   certificate of the engine's API. It turns on TLS.
 //	OCPP_DECIDER_LISTEN_ADDRESS
 //	                   Optional. Where the Decider service listens, as
 //	                   host:port. The default is :8082. Point the engine's
@@ -49,11 +55,10 @@ import (
 	"github.com/evcorehq/ocppapi/ocpp16/command"
 	"github.com/evcorehq/reference-csms/commandapi"
 	"github.com/evcorehq/reference-csms/decider"
+	"github.com/evcorehq/reference-csms/engineapi"
 	"github.com/evcorehq/reference-csms/postgres"
 	"github.com/evcorehq/reference-csms/token"
 	"github.com/evcorehq/reference-csms/tokenapi"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 // exitFailure is the exit code when the program cannot start.
@@ -120,12 +125,9 @@ func run(
 
 	tokens := postgres.NewTokenStore(conn)
 
-	engine, err := grpc.NewClient(
-		settings.EngineAPIAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	engine, err := engineapi.Dial(settings.EngineAPI)
 	if err != nil {
-		return fmt.Errorf("engine API: %w", err)
+		return err //nolint:wrapcheck // the error names the setting
 	}
 
 	defer func() { _ = engine.Close() }()

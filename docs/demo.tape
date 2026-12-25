@@ -4,7 +4,7 @@
 #
 # It needs reference-csms-tui in the PATH, and an engine and a reference
 # CSMS at the addresses in OCPP_ENGINE_API_ADDRESS and
-# OCPP_OPERATOR_API_ADDRESS.
+# OCPP_OPERATOR_API_ADDRESS, with the token in OCPP_ENGINE_API_TOKEN.
 Output docs/demo.gif
 
 Set Width 1280

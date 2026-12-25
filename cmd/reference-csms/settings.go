@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+
+	"github.com/evcorehq/reference-csms/engineapi"
 )
 
 // The names of the environment variables that hold the settings.
@@ -11,7 +13,6 @@ const (
 	envDatabaseURL              = "OCPP_DATABASE_URL"
 	envOperatorAPIListenAddress = "OCPP_OPERATOR_API_LISTEN_ADDRESS"
 	envDeciderListenAddress     = "OCPP_DECIDER_LISTEN_ADDRESS"
-	envEngineAPIAddress         = "OCPP_ENGINE_API_ADDRESS"
 	envLogLevel                 = "OCPP_LOG_LEVEL"
 )
 
@@ -26,10 +27,6 @@ const defaultOperatorAPIListenAddress = ":8081"
 // own setting OCPP_DECIDER_ADDRESS.
 const defaultDeciderListenAddress = ":8082"
 
-// defaultEngineAPIAddress is the engine's API when OCPP_ENGINE_API_ADDRESS
-// is not set: the engine's own default port, :8080, on this host.
-const defaultEngineAPIAddress = "localhost:8080"
-
 // errMissingDatabaseURL is returned when OCPP_DATABASE_URL is not set.
 var errMissingDatabaseURL = errors.New(envDatabaseURL + " is required")
 
@@ -42,8 +39,8 @@ type settings struct {
 	OperatorAPIListenAddress string
 	// DeciderListenAddress is OCPP_DECIDER_LISTEN_ADDRESS.
 	DeciderListenAddress string
-	// EngineAPIAddress is OCPP_ENGINE_API_ADDRESS.
-	EngineAPIAddress string
+	// EngineAPI holds the settings of the engine's API.
+	EngineAPI engineapi.Config
 	// LogLevel is OCPP_LOG_LEVEL.
 	LogLevel slog.Level
 }
@@ -54,7 +51,7 @@ func readSettings(getenv func(string) string) (settings, error) {
 		DatabaseURL:              getenv(envDatabaseURL),
 		OperatorAPIListenAddress: getenv(envOperatorAPIListenAddress),
 		DeciderListenAddress:     getenv(envDeciderListenAddress),
-		EngineAPIAddress:         getenv(envEngineAPIAddress),
+		EngineAPI:                engineapi.FromEnvironment(getenv),
 		LogLevel:                 slog.LevelInfo,
 	}
 
@@ -64,10 +61,6 @@ func readSettings(getenv func(string) string) (settings, error) {
 
 	if read.DeciderListenAddress == "" {
 		read.DeciderListenAddress = defaultDeciderListenAddress
-	}
-
-	if read.EngineAPIAddress == "" {
-		read.EngineAPIAddress = defaultEngineAPIAddress
 	}
 
 	if read.DatabaseURL == "" {
