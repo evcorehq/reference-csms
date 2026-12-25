@@ -420,7 +420,8 @@ func TestNeeds_AfterALostTransaction(t *testing.T) {
 
 // Without a list of the driver a bidirectional transfer is Rejected
 // (Q01.FR.04). When the operator turns the profiles off the answer is
-// NoChargingProfile in dynamic control (K19.FR.04) and Rejected otherwise
+// NoChargingProfile with a control mode of ISO 15118-20 (K18.FR.04 and
+// K19.FR.04) and Rejected otherwise
 // (K15.FR.04).
 func TestNeeds_Refused(t *testing.T) {
 	t.Parallel()
@@ -434,7 +435,8 @@ func TestNeeds_Refused(t *testing.T) {
 
 	for control, want := range map[types.ControlModeEnumType]types.
 		NotifyEVChargingNeedsStatusEnumType{
-		dynamicControl: needsNoProfile, scheduled: needsRejected,
+		dynamicControl: needsNoProfile, scheduled: needsNoProfile,
+		types.ControlModeEnumType_CONTROL_MODE_ENUM_TYPE_UNSPECIFIED: needsRejected,
 	} {
 		wantNeeds(t, sessions, needs(threePhase, control), want)
 	}
