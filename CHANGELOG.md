@@ -42,7 +42,8 @@ with the section names of Conventional Changelog. The project follows
   transaction ends (I03.FR.02). The new package `cost` gives it, with the price
   in `OCPP_PRICE_PER_KWH`.
 - `commandapi` sends a list that is longer than the `ItemsPerMessage` of a
-  Charging Station of OCPP 2.0.1 as several requests (N06.FR.04).
+  Charging Station of OCPP 2.0.1 as several requests (N06.FR.04). Commands to one
+  station run one after the other.
 - The certificates of Charging Stations of OCPP 2.0.1 are renewed too (use cases
   A02 and A03).
 - OCPP 2.0.1. The new package `decider/ocpp201` serves its Decider API next to
