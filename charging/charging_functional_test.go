@@ -399,6 +399,25 @@ func TestNeeds_Dynamic(t *testing.T) {
 	}
 }
 
+// An EVSE has one transaction. When an earlier one ended without an event, the
+// needs are for the new one.
+func TestNeeds_AfterALostTransaction(t *testing.T) {
+	t.Parallel()
+
+	server := newEngine()
+	sessions := charging.New(server)
+	_ = run(t, sessions)
+
+	lost := event(started, nil)
+	lost.TransactionInfo.TransactionId = "TX-0"
+
+	_, _ = sessions.Event(stationID, lost, nil)
+	_, _ = sessions.Event(stationID, event(started, nil), nil)
+
+	wantNeeds(t, sessions, needs(threePhase, scheduled), needsAccepted)
+	checkScheduled(t, receive(t, server.profiles))
+}
+
 // Without a list of the driver a bidirectional transfer is Rejected
 // (Q01.FR.04). When the operator turns the profiles off the answer is
 // NoChargingProfile in dynamic control (K19.FR.04) and Rejected otherwise

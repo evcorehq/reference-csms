@@ -102,7 +102,7 @@ func (s *Sessions) Event(
 	}
 
 	if event.GetEvse() != nil {
-		running.evseID = event.GetEvse().GetId()
+		kept.moveTo(event.GetEvse().GetId(), transactionID, running)
 	}
 
 	running.hasCostLimit = running.hasCostLimit ||
@@ -142,4 +142,20 @@ func (s *Sessions) station(stationID string) *station {
 	}
 
 	return kept
+}
+
+// moveTo sets the EVSE of a transaction. An EVSE has one transaction at a time,
+// so an earlier one there ended without an event for the CSMS.
+func (s *station) moveTo(
+	evseID int32,
+	transactionID string,
+	running *transaction,
+) {
+	running.evseID = evseID
+
+	for otherID, other := range s.transactions {
+		if other.evseID == evseID && otherID != transactionID {
+			delete(s.transactions, otherID)
+		}
+	}
 }
