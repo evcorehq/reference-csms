@@ -10,8 +10,9 @@
 //     group of the idToken in the token table. An idToken the table does not
 //     hold is Unknown. An idToken of type NoAuthorization is Accepted
 //     (C02.FR.02). A TransactionEvent without an idToken gets no idTokenInfo.
-//   - TransactionEvent with eventType Ended: totalCost too, when it is known
-//     (I03.FR.02, package cost).
+//   - TransactionEvent with eventType Updated or Ended: the running or the
+//     final cost in totalCost, when it is known (I02.FR.01 and I03.FR.02,
+//     package cost).
 //   - DataTransfer: UnknownVendorId, because the reference CSMS implements no
 //     vendor extension (P02.FR.06).
 //   - SignCertificate: Accepted when package renewal accepts the request

@@ -272,12 +272,14 @@ func (c knownCost) TotalCost(
 	return string(c), c != "" && station == stationID
 }
 
-// The event that ends a transaction gets the total cost when it is known
-// (I03.FR.02). Another event gets none.
+// An event gets the running cost (I02.FR.01) or the final cost (I03.FR.02) when
+// it is known. The first event of a transaction gets none.
 func TestTransactionEvent_TotalCost(t *testing.T) {
 	t.Parallel()
 
 	const (
+		started = types.
+			TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_STARTED
 		ended = types.
 			TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_ENDED
 		updated = types.
@@ -293,7 +295,8 @@ func TestTransactionEvent_TotalCost(t *testing.T) {
 		eventType types.TransactionEventEnumType
 	}{
 		{knownCost(total), total, ended},
-		{knownCost(total), "", updated},
+		{knownCost(total), total, updated},
+		{knownCost(total), "", started},
 		{knownCost(""), "", ended},
 		{nil, "", ended},
 	} {
