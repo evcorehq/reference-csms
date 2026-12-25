@@ -381,11 +381,12 @@ func TestEngineErrors(t *testing.T) {
 	t.Parallel()
 
 	tests := map[codes.Code]int{
-		codes.InvalidArgument:  http.StatusBadRequest,
-		codes.Unavailable:      http.StatusServiceUnavailable,
-		codes.DeadlineExceeded: http.StatusGatewayTimeout,
-		codes.Aborted:          http.StatusBadGateway,
-		codes.Internal:         http.StatusBadGateway,
+		codes.InvalidArgument:    http.StatusBadRequest,
+		codes.FailedPrecondition: http.StatusConflict,
+		codes.Unavailable:        http.StatusServiceUnavailable,
+		codes.DeadlineExceeded:   http.StatusGatewayTimeout,
+		codes.Aborted:            http.StatusBadGateway,
+		codes.Internal:           http.StatusBadGateway,
 	}
 
 	for grpcCode, want := range tests {
