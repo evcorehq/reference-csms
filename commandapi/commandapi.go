@@ -251,6 +251,8 @@ func writeCallError(writer http.ResponseWriter, err error) {
 		writeError(writer, http.StatusBadRequest, answer.Message())
 	case codes.NotFound:
 		writeError(writer, http.StatusNotFound, msgNoStation)
+	case codes.FailedPrecondition:
+		writeError(writer, http.StatusConflict, answer.Message())
 	case codes.Unavailable:
 		writeError(writer, http.StatusServiceUnavailable, answer.Message())
 	case codes.DeadlineExceeded:

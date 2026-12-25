@@ -51,6 +51,8 @@
 //	404  no such station, no such action in its OCPP version, or no such
 //	     route
 //	405  a method the route does not have
+//	409  the engine has not accepted the station yet, and OCPP 2.0.1 forbids
+//	     the command until then; nothing was sent
 //	413  a body over 64 KiB
 //	502  the station answered with a CALLERROR, or the engine failed
 //	503  the station is not connected, or the engine cannot be
