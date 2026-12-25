@@ -118,6 +118,45 @@ func TestSummarizeProgress(t *testing.T) {
 	}
 }
 
+// TestSummarizeSecurity checks the words of the messages of the Security
+// Whitepaper.
+func TestSummarizeSecurity(t *testing.T) {
+	t.Parallel()
+
+	info := "old root"
+
+	wantSummaries(t, []told{
+		{
+			&events.Event{Body: &events.Event_SecurityEventNotification{
+				SecurityEventNotification: &events.SecurityEventNotification{
+					Type:     "InvalidCentralSystemCertificate",
+					TechInfo: &info,
+				},
+			}},
+			securityEvent, "InvalidCentralSystemCertificate   old root",
+		},
+		{
+			&events.Event{Body: &events.Event_LogStatusNotification{
+				LogStatusNotification: &events.LogStatusNotification{
+					Status: uploadLogUploaded,
+				},
+			}},
+			logStatus, "Uploaded",
+		},
+		{
+			&events.Event{
+				Body: &events.Event_SignedFirmwareStatusNotification{
+					SignedFirmwareStatusNotification: &events.
+						SignedFirmwareStatusNotification{
+						Status: signedFirmwareInvalid,
+					},
+				},
+			},
+			signedFirmwareStatus, "InvalidSignature",
+		},
+	})
+}
+
 func TestSummarizeTransaction(t *testing.T) {
 	t.Parallel()
 

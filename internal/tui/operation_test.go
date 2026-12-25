@@ -97,19 +97,29 @@ func TestPayload(t *testing.T) {
 	}
 }
 
+// Hints that more than one field has.
+const (
+	optionalInteger = "integer, optional"
+	oneOf           = "one of"
+)
+
 func TestHint(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string][]string{
 		remoteStart: {
-			"integer, optional", "text", "JSON object, optional",
+			optionalInteger, "text", "JSON object, optional",
 		},
 		"RemoteStopTransaction": {integer},
-		"Reset":                 {"one of"},
+		"Reset":                 {oneOf},
 		reserveNow: {
 			integer, "dateTime", "text", "text, optional", integer,
 		},
-		sendLocalList:    {integer, "JSON array, optional", "one of"},
+		sendLocalList: {integer, "JSON array, optional", oneOf},
+		"GetLog": {
+			oneOf, integer, optionalInteger, optionalInteger,
+			"JSON object",
+		},
 		getConfiguration: {"a comma between items, optional"},
 	}
 

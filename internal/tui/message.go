@@ -41,7 +41,7 @@ func (m *Model) messagePanel(shown turn, width, height int) string {
 	note := ""
 
 	if spec.section != "" {
-		note = "OCPP 1.6 section " + spec.request
+		note = sectionName(spec.request)
 
 		lines = append(lines, "", spread(
 			m.colors.title.Render("What the spec says"),

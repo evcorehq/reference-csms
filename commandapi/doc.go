@@ -15,10 +15,12 @@
 // CancelReservation, ChangeAvailability, ChangeConfiguration, ClearCache,
 // DataTransfer, GetConfiguration, GetDiagnostics, GetLocalListVersion,
 // RemoteStartTransaction, RemoteStopTransaction, ReserveNow, Reset,
-// SendLocalList, TriggerMessage, UnlockConnector and UpdateFirmware. The
-// body is the JSON payload of the action's .req message, written as the
-// spec writes it, and the answer is the payload of the .conf message that
-// the Charge Point sent:
+// SendLocalList, TriggerMessage, UnlockConnector and UpdateFirmware. It can
+// also be one of the OCPP 1.6 Security Whitepaper: DeleteCertificate,
+// GetInstalledCertificateIds, GetLog, InstallCertificate and
+// SignedUpdateFirmware. The body is the JSON payload of the action's .req
+// message, written as the spec writes it, and the answer is the payload of
+// the .conf message that the Charge Point sent:
 //
 //	POST /stations/CP001/commands/Reset
 //	{"type": "Soft"}

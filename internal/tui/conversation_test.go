@@ -144,6 +144,25 @@ func TestSpecOf(t *testing.T) {
 	if got := specOf("StopTransaction").url(); got != want {
 		t.Errorf("url = %s, want %s", got, want)
 	}
+
+	want = "https://aasanchez.github.io/ocpp.md/ocpp16.html" +
+		"#a04---security-event-notification"
+	if got := specOf(securityEvent).url(); got != want {
+		t.Errorf("url = %s, want %s", got, want)
+	}
+}
+
+func TestSectionName(t *testing.T) {
+	t.Parallel()
+
+	for section, want := range map[string]string{
+		"5.11": "OCPP 1.6 section 5.11",
+		"M04":  "Security Whitepaper M04",
+	} {
+		if got := sectionName(section); got != want {
+			t.Errorf("sectionName(%s) = %q, want %q", section, got, want)
+		}
+	}
 }
 
 func TestSplitFields(t *testing.T) {

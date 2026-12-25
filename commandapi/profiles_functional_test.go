@@ -60,6 +60,71 @@ type exchange struct {
 	conf, protoConf string
 }
 
+// securityExchanges holds the operations of the OCPP 1.6 Security Whitepaper
+// (section 5 of the whitepaper).
+func securityExchanges() map[string]exchange {
+	const statusMember = `{"status":`
+
+	const certificateHash = `"issuerNameHash":"ab","issuerKeyHash":"cd",` +
+		`"serialNumber":"1f"}`
+
+	return map[string]exchange{
+		"DeleteCertificate": {
+			req: `{"certificateHashData":{"hashAlgorithm":"SHA256",` +
+				certificateHash + `}`,
+			protoReq: `"certificateHashData":{"hashAlgorithm":` +
+				`"HASH_ALGORITHM_ENUM_TYPE_SHA256",` + certificateHash,
+			protoConf: statusMember +
+				`"DELETE_CERTIFICATE_STATUS_ENUM_TYPE_NOT_FOUND"}`,
+			conf: `{"status":"NotFound"}`,
+		},
+		"GetInstalledCertificateIds": {
+			req: `{"certificateType":"CentralSystemRootCertificate"}`,
+			protoReq: `"certificateType":"CERTIFICATE_USE_ENUM_TYPE_` +
+				`CENTRAL_SYSTEM_ROOT_CERTIFICATE"`,
+			protoConf: statusMember +
+				`"GET_INSTALLED_CERTIFICATE_STATUS_ENUM_TYPE_ACCEPTED",` +
+				`"certificateHashData":[{"hashAlgorithm":` +
+				`"HASH_ALGORITHM_ENUM_TYPE_SHA512","issuerNameHash":"ab",` +
+				`"issuerKeyHash":"cd","serialNumber":"1f"}]}`,
+			conf: `{"certificateHashData":[{"hashAlgorithm":"SHA512",` +
+				`"issuerKeyHash":"cd","issuerNameHash":"ab",` +
+				`"serialNumber":"1f"}],"status":"Accepted"}`,
+		},
+		"GetLog": {
+			req: `{"logType":"SecurityLog","requestId":3,` +
+				`"log":{"remoteLocation":"https://example.com/log"}}`,
+			protoReq: `"logType":"LOG_ENUM_TYPE_SECURITY_LOG",` +
+				`"requestId":3,` +
+				`"log":{"remoteLocation":"https://example.com/log"}`,
+			protoConf: `{"status":"LOG_STATUS_ENUM_TYPE_ACCEPTED_CANCELED",` +
+				`"filename":"security.log"}`,
+			conf: `{"filename":"security.log","status":"AcceptedCanceled"}`,
+		},
+		"InstallCertificate": {
+			req: `{"certificateType":"ManufacturerRootCertificate",` +
+				`"certificate":"PEM"}`,
+			protoReq: `"certificateType":"CERTIFICATE_USE_ENUM_TYPE_` +
+				`MANUFACTURER_ROOT_CERTIFICATE","certificate":"PEM"`,
+			protoConf: `{"status":"CERTIFICATE_STATUS_ENUM_TYPE_REJECTED"}`,
+			conf:      `{"status":"Rejected"}`,
+		},
+		"SignedUpdateFirmware": {
+			req: `{"requestId":4,"firmware":{"location":` +
+				`"https://example.com/fw","retrieveDateTime":` +
+				`"2026-12-21T13:00:00Z","signingCertificate":"PEM",` +
+				`"signature":"c2ln"}}`,
+			protoReq: `"requestId":4,"firmware":{"location":` +
+				`"https://example.com/fw","retrieveDateTime":` +
+				`"2026-12-21T13:00:00Z","signingCertificate":"PEM",` +
+				`"signature":"c2ln"}`,
+			protoConf: statusMember +
+				`"UPDATE_FIRMWARE_STATUS_ENUM_TYPE_INVALID_CERTIFICATE"}`,
+			conf: `{"status":"InvalidCertificate"}`,
+		},
+	}
+}
+
 // exchanges holds the operations of the Reservation, Local Auth List
 // Management, Firmware Management and Remote Trigger profiles (OCPP 1.6,
 // section 3.3).
@@ -128,6 +193,17 @@ func TestOtherProfiles(t *testing.T) {
 	t.Parallel()
 
 	for action, want := range exchanges() {
+		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+			checkExchange(t, action, want)
+		})
+	}
+}
+
+func TestSecurityOperations(t *testing.T) {
+	t.Parallel()
+
+	for action, want := range securityExchanges() {
 		t.Run(action, func(t *testing.T) {
 			t.Parallel()
 			checkExchange(t, action, want)
