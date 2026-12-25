@@ -70,18 +70,25 @@ func (p *parameter) name() string {
 
 // isOptional tells that the payload may leave the field out.
 func (p *parameter) isOptional() bool {
-	return (p.field.HasPresence() || p.field.IsList()) &&
-		!isRequired(p.name())
+	return (p.field.HasPresence() || p.field.IsList() ||
+		isOptionalEnum(p.name())) && !isRequired(p.name())
+}
+
+// isOptionalEnum names the enumerations that a payload may leave out (OCPP
+// 1.6, sections 6.13 and 6.21). Their zero value in the proto stands for a
+// field that is not there, so the Command API does not tell.
+func isOptionalEnum(name string) bool {
+	return name == "chargingProfilePurpose" || name == "chargingRateUnit"
 }
 
 // isRequired names the fields that hold a dateTime or an object and are
-// required (OCPP 1.6, sections 6.37 and 6.55, and the Security Whitepaper,
-// sections 5.3, 5.9 and 5.21). A message in a proto can always be absent, so
-// the Command API does not tell.
+// required (OCPP 1.6, sections 6.37, 6.43 and 6.55, and the Security
+// Whitepaper, sections 5.3, 5.9 and 5.21). A message in a proto can always be
+// absent, so the Command API does not tell.
 func isRequired(name string) bool {
 	switch name {
 	case "expiryDate", "retrieveDate",
-		"certificateHashData", "log", "firmware":
+		"certificateHashData", "csChargingProfiles", "log", "firmware":
 		return true
 	default:
 		return false
@@ -133,7 +140,8 @@ func (p *parameter) hint() string {
 }
 
 // options returns the spec names of the values of an enumeration, or
-// nothing for a field of another kind.
+// nothing for a field of another kind. An optional enumeration starts with
+// the empty name, which leaves the field out.
 func (p *parameter) options() []string {
 	if p.field.Kind() != protoreflect.EnumKind {
 		return nil
@@ -141,6 +149,10 @@ func (p *parameter) options() []string {
 
 	values := p.field.Enum().Values()
 	names := make([]string, 0, values.Len())
+
+	if p.isOptional() {
+		names = append(names, "")
+	}
 
 	for index := 1; index < values.Len(); index++ {
 		names = append(names, specValueName(values.Get(index)))

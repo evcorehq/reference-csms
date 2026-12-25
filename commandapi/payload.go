@@ -186,7 +186,7 @@ func fieldToProto(field protoreflect.FieldDescriptor, value any) any {
 }
 
 // fromProto returns object, the protojson form of a message of descriptor,
-// with each enumeration in the spec's form.
+// with each enumeration and decimal in the spec's form.
 func fromProto(
 	descriptor protoreflect.MessageDescriptor,
 	object map[string]any,
@@ -212,6 +212,10 @@ func fieldFromProto(field protoreflect.FieldDescriptor, value any) any {
 		if field.Kind() == protoreflect.EnumKind {
 			return specEnum(field.Enum(), typed)
 		}
+
+		if isDecimal(field) {
+			return json.Number(typed)
+		}
 	case map[string]any:
 		if field.Kind() == protoreflect.MessageKind {
 			return fromProto(field.Message(), typed)
@@ -220,6 +224,13 @@ func fieldFromProto(field protoreflect.FieldDescriptor, value any) any {
 	}
 
 	return value
+}
+
+// isDecimal tells that field holds a decimal of the spec, which the proto
+// carries as text: limit and minChargingRate (OCPP 1.6, sections 7.13 and
+// 7.14).
+func isDecimal(field protoreflect.FieldDescriptor) bool {
+	return field.Name() == "limit" || field.Name() == "min_charging_rate"
 }
 
 // each applies convert to value, or to each item when value is a list.

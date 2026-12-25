@@ -22,6 +22,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Package `commandapi`: the operator can send the operations of the Smart
+  Charging profile: ClearChargingProfile, GetCompositeSchedule and
+  SetChargingProfile. The terminal UI has them in its command window, which can
+  now leave an optional enumeration out.
 - Package `commandapi`: the operator can send the operations of the OCPP 1.6
   Security Whitepaper: DeleteCertificate, GetInstalledCertificateIds, GetLog,
   InstallCertificate and SignedUpdateFirmware. The terminal UI has them in its
