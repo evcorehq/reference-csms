@@ -10,6 +10,7 @@ import (
 
 	decider16 "github.com/evcorehq/ocppapi/ocpp16/decider"
 	decider201 "github.com/evcorehq/ocppapi/ocpp201/decider"
+	decider21 "github.com/evcorehq/ocppapi/ocpp21/decider"
 	"google.golang.org/grpc"
 )
 
@@ -59,6 +60,7 @@ func httpService(
 type deciders struct {
 	ocpp16  decider16.DeciderServiceServer
 	ocpp201 decider201.DeciderServiceServer
+	ocpp21  decider21.DeciderServiceServer
 }
 
 // deciderService returns the service of the Deciders on listener.
@@ -69,6 +71,7 @@ func deciderService(
 	server := grpc.NewServer()
 	decider16.RegisterDeciderServiceServer(server, answers.ocpp16)
 	decider201.RegisterDeciderServiceServer(server, answers.ocpp201)
+	decider21.RegisterDeciderServiceServer(server, answers.ocpp21)
 
 	return service{
 		serve: server.Serve,

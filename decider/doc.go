@@ -13,6 +13,7 @@
 // OCPP version, built on the Decider API of github.com/evcorehq/ocppapi,
 // calls it and turns its answer into that version's message. Package
 // github.com/evcorehq/reference-csms/decider/ocpp16 is the adapter of OCPP
-// 1.6, and package github.com/evcorehq/reference-csms/decider/ocpp201 the one
-// of OCPP 2.0.1.
+// 1.6, package github.com/evcorehq/reference-csms/decider/ocpp201 the one of
+// OCPP 2.0.1, and package github.com/evcorehq/reference-csms/decider/ocpp21
+// the one of OCPP 2.1.
 package decider

@@ -55,6 +55,7 @@ var errNoAnswer = errors.New("fake engine: no answer of this type")
 const (
 	ocpp16  = "ocpp1.6"
 	ocpp201 = "ocpp2.0.1"
+	ocpp21  = "ocpp2.1"
 )
 
 // fakeEngine is a connection to an engine whose station uses the subprotocol

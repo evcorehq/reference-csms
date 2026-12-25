@@ -2,9 +2,9 @@
 // over HTTP. An operator, or a test rig that plays the operator, asks the
 // CSMS to send an OCPP operation to a station; the CSMS sends it through the
 // Command API of the engine (packages
-// github.com/evcorehq/ocppapi/ocpp16/command and
-// github.com/evcorehq/ocppapi/ocpp201/command) and returns the station's
-// answer.
+// github.com/evcorehq/ocppapi/ocpp16/command,
+// github.com/evcorehq/ocppapi/ocpp201/command and
+// github.com/evcorehq/ocppapi/ocpp21/command) and returns the station's answer.
 //
 // There is one route:
 //
@@ -17,7 +17,8 @@
 //
 //   - OCPP 1.6: the operations that the Central System initiates (chapter 5)
 //     and those of the OCPP 1.6 Security Whitepaper.
-//   - OCPP 2.0.1: the messages that the CSMS sends (Part 2, chapter Messages).
+//   - OCPP 2.0.1 and 2.1: the messages that the CSMS sends (Part 2,
+//     chapter Messages).
 //
 // The body is the JSON payload of the action's .req message, written as the
 // spec writes it, and the answer is the payload of the .conf message that the
@@ -32,15 +33,15 @@
 //
 // # The limit of a list
 //
-// A Charging Station of OCPP 2.0.1 reports how many items one request may have
-// with the Variable ItemsPerMessage, and the CSMS "SHALL NOT send more"
-// (B05.FR.11, B06.FR.05, N04.FR.09 and N06.FR.04). The handler keeps the value
-// when the operator reads it with GetVariables. Then it sends a longer
-// SetVariables, GetVariables, SetVariableMonitoring or ClearVariableMonitoring
-// as several requests, one after the other, and returns the results of all of
-// them as one answer. When one of them fails, the answer is its error, and the
-// earlier ones have run. The values are in memory: after a restart the operator
-// reads them again.
+// A Charging Station of OCPP 2.0.1 or 2.1 reports how many items one request
+// may have with the Variable ItemsPerMessage, and the CSMS "SHALL NOT send
+// more" (B05.FR.11, B06.FR.05, N04.FR.09 and N06.FR.04). The handler keeps
+// the value when the operator reads it with GetVariables. Then it sends a
+// longer SetVariables, GetVariables, SetVariableMonitoring or
+// ClearVariableMonitoring as several requests, one after the other, and
+// returns the results of all of them as one answer. When one of them fails,
+// the answer is its error, and the earlier ones have run. The values are in
+// memory: after a restart the operator reads them again.
 //
 // # Errors
 //
@@ -51,7 +52,7 @@
 //	404  no such station, no such action in its OCPP version, or no such
 //	     route
 //	405  a method the route does not have
-//	409  the engine has not accepted the station yet, and OCPP 2.0.1 forbids
+//	409  the engine has not accepted the station yet, and the spec forbids
 //	     the command until then; nothing was sent
 //	413  a body over 64 KiB
 //	502  the station answered with a CALLERROR, or the engine failed

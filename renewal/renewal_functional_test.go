@@ -254,6 +254,53 @@ func TestRenewer(t *testing.T) {
 	}
 }
 
+// The CertificateSignedRequest gets the requestId of the
+// SignCertificateRequest (OCPP 2.1, A02.FR.25), or none.
+func TestSignRequest(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]*int32{
+		"requestId": new(int32), "no requestId": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := sentRequestID(t, want); got != want {
+				t.Errorf("requestID = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// sentRequestID signs a request with this requestId and returns the one that
+// the Sender gets.
+func sentRequestID(t *testing.T, requestID *int32) *int32 {
+	t.Helper()
+
+	got := make(chan *int32, oneReport)
+	renewer := renewal.New(load(t, curveKey(t)), newEngine(), func(
+		_ context.Context, _, _ string, requestID *int32,
+	) (bool, error) {
+		got <- requestID
+
+		return true, nil
+	})
+	reports := run(t, renewer)
+
+	err := renewer.SignRequest(t.Context(), stationID,
+		csr(t, curveKey(t), serialNumber, organization), requestID)
+	if err != nil {
+		t.Fatalf("SignRequest error = %v", err)
+	}
+
+	err = <-reports
+	if err != nil {
+		t.Errorf("report = %v, want nil", err)
+	}
+
+	return <-got
+}
+
 // renewed returns the certificate that the Charge Point gets for its key. The
 // chain holds nothing else, because the Authority is a root.
 func renewed(

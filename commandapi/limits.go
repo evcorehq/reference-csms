@@ -1,13 +1,12 @@
 package commandapi
 
 import (
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
-	"github.com/evcorehq/ocppapi/ocpp201/command"
-	"github.com/evcorehq/ocppapi/ocpp201/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
@@ -17,6 +16,9 @@ import (
 // may have. Its instance is the name of the operation.
 const itemsPerMessage = "ItemsPerMessage"
 
+// getVariables is the operation whose answer reports the limits.
+const getVariables = "GetVariables"
+
 // limitedList is the list of a request that ItemsPerMessage limits.
 type limitedList struct {
 	// component is the Component that has the Variable.
@@ -25,16 +27,16 @@ type limitedList struct {
 	field protoreflect.Name
 }
 
-// limitedLists holds the operations of OCPP 2.0.1 whose list the CSMS may cut,
-// because each item has a result of its own (B05.FR.11, B06.FR.05, N04.FR.09
-// and N06.FR.04).
+// limitedLists holds the operations of OCPP 2.0.1 and 2.1 whose list the CSMS
+// may cut, because each item has a result of its own (B05.FR.11, B06.FR.05,
+// N04.FR.09 and N06.FR.04).
 //
 //nolint:gochecknoglobals // a read-only table
 var limitedLists = map[string]limitedList{
 	"SetVariables": {
 		component: "DeviceDataCtrlr", field: "set_variable_data",
 	},
-	"GetVariables": {
+	getVariables: {
 		component: "DeviceDataCtrlr", field: "get_variable_data",
 	},
 	"SetVariableMonitoring": {
@@ -58,29 +60,44 @@ type limits struct {
 	values sync.Map
 }
 
-// learn keeps the limits in the answer to GetVariables, a message of
-// descriptor GetVariablesResponse. It ignores any other message.
-func (l *limits) learn(stationID string, answer proto.Message) {
-	response := new(command.GetVariablesResponse)
+// variableResults is the payload of GetVariablesResponse, as the spec writes
+// it: the same in OCPP 2.0.1 and 2.1.
+type variableResults struct {
+	Results []variableResult `json:"getVariableResult"`
+}
 
-	name := answer.ProtoReflect().Descriptor().FullName()
-	if name != response.ProtoReflect().Descriptor().FullName() {
+// variableResult is what the handler reads of a GetVariableResultType.
+type variableResult struct {
+	Component named  `json:"component"`
+	Variable  named  `json:"variable"`
+	Status    string `json:"attributeStatus"`
+	Value     string `json:"attributeValue"`
+}
+
+// named is what the handler reads of a ComponentType and a VariableType.
+type named struct {
+	Name     string `json:"name"`
+	Instance string `json:"instance"`
+}
+
+// learn keeps the limits in answer, the payload that the station answered to
+// the operation action. It ignores the answer to any other operation than
+// GetVariables.
+func (l *limits) learn(stationID, action string, answer []byte) {
+	if action != getVariables {
 		return
 	}
 
-	encoded, err := proto.Marshal(answer)
-	if err != nil {
-		return
-	}
+	var response variableResults
 
-	// The two messages have one descriptor, so this cannot fail.
-	_ = proto.Unmarshal(encoded, response)
+	// The handler wrote answer, so this cannot fail.
+	_ = json.Unmarshal(answer, &response)
 
-	for _, result := range response.GetGetVariableResult() {
-		action, limit := limitOf(result)
+	for _, result := range response.Results {
+		limited, limit := limitOf(result)
 		if limit > noItems {
 			l.values.Store(limitKey{
-				stationID: strings.ToLower(stationID), action: action,
+				stationID: strings.ToLower(stationID), action: limited,
 			}, limit)
 		}
 	}
@@ -88,16 +105,13 @@ func (l *limits) learn(stationID string, answer proto.Message) {
 
 // limitOf returns the operation and the limit that result reports, or 0 when
 // it reports none.
-func limitOf(result *types.GetVariableResultType) (string, int) {
-	const accepted = types.
-		GetVariableStatusEnumType_GET_VARIABLE_STATUS_ENUM_TYPE_ACCEPTED
-
-	if result.GetAttributeStatus() != accepted ||
-		!strings.EqualFold(result.GetVariable().GetName(), itemsPerMessage) {
+func limitOf(result variableResult) (string, int) {
+	if result.Status != "Accepted" ||
+		!strings.EqualFold(result.Variable.Name, itemsPerMessage) {
 		return "", noItems
 	}
 
-	limit, err := strconv.Atoi(result.GetAttributeValue())
+	limit, err := strconv.Atoi(result.Value)
 	if err != nil {
 		return "", noItems
 	}
@@ -107,10 +121,10 @@ func limitOf(result *types.GetVariableResultType) (string, int) {
 
 // limitedAction returns the operation that the Variable of result limits, or ""
 // when it limits none that the handler splits.
-func limitedAction(result *types.GetVariableResultType) string {
+func limitedAction(result variableResult) string {
 	for action, list := range limitedLists {
-		if strings.EqualFold(action, result.GetVariable().GetInstance()) &&
-			strings.EqualFold(list.component, result.GetComponent().GetName()) {
+		if strings.EqualFold(action, result.Variable.Instance) &&
+			strings.EqualFold(list.component, result.Component.Name) {
 			return action
 		}
 	}

@@ -32,6 +32,7 @@ type Stations interface {
 // accepted is a request that waits for its signature.
 type accepted struct {
 	request   *x509.CertificateRequest
+	requestID *int32
 	stationID string
 }
 
@@ -45,7 +46,7 @@ type Renewer struct {
 }
 
 // New returns a Renewer that has authority sign the requests, and sends the
-// certificates with send: [OCPP16] or [OCPP201].
+// certificates with send: [OCPP16], [OCPP201] or [OCPP21].
 func New(
 	authority *Authority,
 	stations Stations,
@@ -68,6 +69,18 @@ func (r *Renewer) SignCertificate(
 	stationID string,
 	csr string,
 ) error {
+	return r.SignRequest(ctx, stationID, csr, nil)
+}
+
+// SignRequest is [Renewer.SignCertificate] for a request of OCPP 2.1 that has a
+// requestId: the CertificateSignedRequest gets it too (A02.FR.25). A nil
+// requestID means that the request has none.
+func (r *Renewer) SignRequest(
+	ctx context.Context,
+	stationID string,
+	csr string,
+	requestID *int32,
+) error {
 	request, err := parseRequest(csr)
 	if err != nil {
 		return err
@@ -86,7 +99,9 @@ func (r *Renewer) SignCertificate(
 	}
 
 	select {
-	case r.waiting <- accepted{request: request, stationID: stationID}:
+	case r.waiting <- accepted{
+		request: request, requestID: requestID, stationID: stationID,
+	}:
 		return nil
 	default:
 		return fmt.Errorf("%w: too many requests are waiting", ErrRefused)
@@ -119,7 +134,7 @@ func (r *Renewer) renew(ctx context.Context, next accepted) error {
 		return err
 	}
 
-	accepted, err := r.send(ctx, next.stationID, chain)
+	accepted, err := r.send(ctx, next.stationID, chain, next.requestID)
 	if err != nil {
 		return fmt.Errorf("renewal: send certificate: %w", err)
 	}

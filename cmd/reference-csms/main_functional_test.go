@@ -45,7 +45,8 @@ func TestStartSigners(t *testing.T) {
 
 	//nolint:exhaustruct_v5 // startSigners reads the two files only
 	none, stop, err := startSigners(t.Context(), logger, settings{}, nil)
-	if none.ocpp16 != nil || none.ocpp201 != nil || err != nil {
+	if none.ocpp16 != nil || none.ocpp201 != nil ||
+		none.ocpp21 != nil || err != nil {
 		t.Errorf("no files: signers %v, error %v; want neither", none, err)
 	}
 
@@ -65,12 +66,12 @@ func TestNewCosts(t *testing.T) {
 	t.Parallel()
 
 	costs, err := newCosts("", nil)
-	if costs != nil || err != nil {
+	if costs.ocpp201 != nil || costs.ocpp21 != nil || err != nil {
 		t.Errorf("no price: costs %v, error %v; want neither", costs, err)
 	}
 
 	costs, err = newCosts("0.25", nil)
-	if costs == nil || err != nil {
+	if costs.ocpp201 == nil || costs.ocpp21 == nil || err != nil {
 		t.Errorf("a price: costs %v, error %v; want costs", costs, err)
 	}
 

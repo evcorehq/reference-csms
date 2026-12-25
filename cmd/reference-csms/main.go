@@ -41,9 +41,10 @@
 //     github.com/evcorehq/reference-csms/tokenapi, the boot answers of
 //     package github.com/evcorehq/reference-csms/bootapi and the operator
 //     commands of package github.com/evcorehq/reference-csms/commandapi.
-//   - The Decider services of OCPP 1.6 and OCPP 2.0.1, of the packages
-//     github.com/evcorehq/reference-csms/decider/ocpp16 and
-//     github.com/evcorehq/reference-csms/decider/ocpp201, over gRPC, with no
+//   - The Decider services of OCPP 1.6, 2.0.1 and 2.1, of the packages
+//     github.com/evcorehq/reference-csms/decider/ocpp16,
+//     github.com/evcorehq/reference-csms/decider/ocpp201 and
+//     github.com/evcorehq/reference-csms/decider/ocpp21, over gRPC, with no
 //     TLS.
 //
 // It stops on SIGINT or SIGTERM: it stops taking requests and gives
@@ -67,7 +68,9 @@ import (
 	"github.com/evcorehq/ocppapi/admin"
 	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
 	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
-	"github.com/evcorehq/ocppapi/ocpp201/data"
+	data201 "github.com/evcorehq/ocppapi/ocpp201/data"
+	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
+	data21 "github.com/evcorehq/ocppapi/ocpp21/data"
 	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/bootapi"
 	"github.com/evcorehq/reference-csms/commandapi"
@@ -75,6 +78,7 @@ import (
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/decider/ocpp16"
 	"github.com/evcorehq/reference-csms/decider/ocpp201"
+	"github.com/evcorehq/reference-csms/decider/ocpp21"
 	"github.com/evcorehq/reference-csms/engineapi"
 	"github.com/evcorehq/reference-csms/postgres"
 	"github.com/evcorehq/reference-csms/renewal"
@@ -184,7 +188,8 @@ func runWith(
 		apiHandler(tokens, boots, engine),
 		deciders{
 			ocpp16:  ocpp16.NewServer(answers, signers.ocpp16),
-			ocpp201: ocpp201.NewServer(answers, costs, signers.ocpp201),
+			ocpp201: ocpp201.NewServer(answers, costs.ocpp201, signers.ocpp201),
+			ocpp21:  ocpp21.NewServer(answers, costs.ocpp21, signers.ocpp21),
 		},
 	)
 	if err != nil {
@@ -194,31 +199,43 @@ func runWith(
 	return serve(ctx, logger, services...)
 }
 
-// newCosts returns what gives the total cost of the transactions of OCPP 2.0.1.
-// Without a price in the settings no cost is known, and it returns nil.
-//
-//nolint:ireturn // nil when there is no price
+// costs holds what gives the total cost of the transactions of each OCPP
+// version that has one. Both are nil when there is no price.
+type costs struct {
+	ocpp201 ocpp201.Costs
+	ocpp21  ocpp21.Costs
+}
+
+// newCosts returns the costs with the price of the settings.
 func newCosts(
 	pricePerKWh string,
 	engine grpc.ClientConnInterface,
-) (ocpp201.Costs, error) {
+) (costs, error) {
 	if pricePerKWh == "" {
-		return nil, nil //nolint:nilnil // see above
+		return costs{ocpp201: nil, ocpp21: nil}, nil
 	}
 
 	tariff, err := cost.NewTariff(pricePerKWh)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", envPricePerKWh, err)
+		return costs{}, fmt.Errorf("%s: %w", envPricePerKWh, err)
 	}
 
-	return cost.NewCalculator(tariff, data.NewDataServiceClient(engine)), nil
+	return costs{
+		ocpp201: cost.NewCalculator201(
+			tariff, data201.NewDataServiceClient(engine),
+		),
+		ocpp21: cost.NewCalculator21(
+			tariff, data21.NewDataServiceClient(engine),
+		),
+	}, nil
 }
 
 // signers holds what gets the Certificate Signing Requests of each OCPP version
-// signed. Both are nil when there is no Certificate Authority.
+// signed. All are nil when there is no Certificate Authority.
 type signers struct {
 	ocpp16  ocpp16.Signer
 	ocpp201 ocpp201.Signer
+	ocpp21  ocpp21.Signer
 }
 
 // startSigners starts the renewal of the certificates of the stations, and
@@ -231,7 +248,7 @@ func startSigners(
 	engine grpc.ClientConnInterface,
 ) (signers, func(), error) {
 	if settings.StationCACertFile == "" {
-		return signers{ocpp16: nil, ocpp201: nil}, func() {}, nil
+		return signers{ocpp16: nil, ocpp201: nil, ocpp21: nil}, func() {}, nil
 	}
 
 	authority, err := renewal.LoadAuthority(
@@ -239,7 +256,7 @@ func startSigners(
 	)
 	if err != nil {
 		//nolint:wrapcheck // the error names the file
-		return signers{ocpp16: nil, ocpp201: nil}, nil, err
+		return signers{ocpp16: nil, ocpp201: nil, ocpp21: nil}, nil, err
 	}
 
 	stations := admin.NewAdministrationServiceClient(engine)
@@ -247,12 +264,16 @@ func startSigners(
 		renewal.OCPP16(command16.NewCommandServiceClient(engine)))
 	renewer201 := renewal.New(authority, stations,
 		renewal.OCPP201(command201.NewCommandServiceClient(engine)))
+	renewer21 := renewal.New(authority, stations,
+		renewal.OCPP21(command21.NewCommandServiceClient(engine)))
 
 	ctx, cancel := context.WithCancel(ctx)
 
 	var running sync.WaitGroup
 
-	for _, renewer := range []*renewal.Renewer{renewer16, renewer201} {
+	for _, renewer := range []*renewal.Renewer{
+		renewer16, renewer201, renewer21,
+	} {
 		running.Go(func() {
 			renewer.Run(ctx, func(stationID string, err error) {
 				reportRenewal(ctx, logger, stationID, err)
@@ -260,7 +281,9 @@ func startSigners(
 		})
 	}
 
-	return signers{ocpp16: renewer16, ocpp201: renewer201}, func() {
+	return signers{
+		ocpp16: renewer16, ocpp201: renewer201, ocpp21: renewer21,
+	}, func() {
 		cancel()
 		running.Wait()
 	}, nil

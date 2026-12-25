@@ -10,11 +10,13 @@ import (
 )
 
 // Sender sends a certificate chain to a station with CertificateSigned, and
-// says whether the station accepted it.
+// says whether the station accepted it. requestID is the one of the request, or
+// nil when it has none: only OCPP 2.1 has it.
 type Sender func(
 	ctx context.Context,
 	stationID string,
 	chain string,
+	requestID *int32,
 ) (accepted bool, err error)
 
 // Commands16 sends a signed certificate to a Charge Point. The client of the
@@ -57,7 +59,7 @@ const stationCertificate = types.
 // OCPP16 returns the Sender for the Charge Points of OCPP 1.6.
 func OCPP16(commands Commands16) Sender {
 	return func(
-		ctx context.Context, stationID, chain string,
+		ctx context.Context, stationID, chain string, _ *int32,
 	) (bool, error) {
 		answer, err := commands.CertificateSigned(
 			ctx, &command16.CertificateSignedRequest{
@@ -75,7 +77,7 @@ func OCPP16(commands Commands16) Sender {
 // the certificateType to ChargingStationCertificate (A02.FR.14).
 func OCPP201(commands Commands201) Sender {
 	return func(
-		ctx context.Context, stationID, chain string,
+		ctx context.Context, stationID, chain string, _ *int32,
 	) (bool, error) {
 		answer, err := commands.CertificateSigned(
 			ctx, &command201.CertificateSignedRequest{

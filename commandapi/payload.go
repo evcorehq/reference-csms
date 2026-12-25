@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/evcorehq/ocppapi/ocpp201/types"
+	types201 "github.com/evcorehq/ocppapi/ocpp201/types"
+	types21 "github.com/evcorehq/ocppapi/ocpp21/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -18,16 +19,16 @@ import (
 //
 //   - Enumerations. The spec writes "Hard" or "UnlockFailed"; the proto enum
 //     value is RESET_TYPE_HARD or UNLOCK_STATUS_UNLOCK_FAILED. In OCPP 2.0.1
-//     the option spec_value of the proto value holds the spec's form. In OCPP
-//     1.6 it is the words of the proto name after its prefix, each with an
-//     upper case first letter. Only the hash algorithms, such as SHA256,
+//     and 2.1 the option spec_value of the proto value holds the spec's form.
+//     In OCPP 1.6 it is the words of the proto name after its prefix, each with
+//     an upper case first letter. Only the hash algorithms, such as SHA256,
 //     stay in upper case. That holds for every enumeration of the operations
 //     of OCPP 1.6; a dotted value such as Energy.Active.Import.Register
 //     would need a table.
 //   - Decimals and customData. The spec writes a decimal as a JSON number and
 //     customData as an object; the Command API keeps their JSON text in a
-//     string, so nothing is lost. In OCPP 2.0.1 the option encoding marks
-//     these fields.
+//     string, so nothing is lost. In OCPP 2.0.1 and 2.1 the option
+//     encoding marks these fields.
 
 // errUnsetEnum reports a .conf with an enumeration field at its proto zero
 // value, which is no spec value.
@@ -260,30 +261,34 @@ func jsonText(value any) any {
 	return string(text)
 }
 
-// encodingOf returns how a string field of OCPP 2.0.1 holds a value that is no
-// string in the spec.
-func encodingOf(field protoreflect.FieldDescriptor) types.Encoding {
-	encoding, isEncoding := proto.GetExtension(
-		field.Options(), types.E_Encoding,
-	).(types.Encoding)
-	if !isEncoding {
-		return types.Encoding_ENCODING_UNSPECIFIED
-	}
+// hasEncoding tells that field, a string field of OCPP 2.0.1 or 2.1, holds a
+// value that is no string in the spec: one with the given encoding of its
+// version.
+func hasEncoding(
+	field protoreflect.FieldDescriptor,
+	in201 types201.Encoding,
+	in21 types21.Encoding,
+) bool {
+	options := field.Options()
 
-	return encoding
+	return proto.GetExtension(options, types201.E_Encoding) == in201 ||
+		proto.GetExtension(options, types21.E_Encoding) == in21
 }
 
 // holdsJSON tells that field holds any JSON value, as text: customData.
 func holdsJSON(field protoreflect.FieldDescriptor) bool {
-	return encodingOf(field) == types.Encoding_ENCODING_JSON
+	return hasEncoding(
+		field, types201.Encoding_ENCODING_JSON, types21.Encoding_ENCODING_JSON,
+	)
 }
 
 // omitsUnset tells that an empty list or the proto zero value of an enumeration
-// means that the payload has no such member. It holds for OCPP 2.0.1: the spec
-// allows no empty list, and an optional enumeration is not marked in the proto.
+// means that the payload has no such member. It holds for OCPP 2.0.1 and 2.1:
+// the spec allows no empty list, and an optional enumeration is not marked in
+// the proto.
 func omitsUnset(field protoreflect.FieldDescriptor) bool {
 	return strings.HasPrefix(
-		string(field.ParentFile().Package()), "ocppapi.ocpp201.",
+		string(field.ParentFile().Package()), "ocppapi.ocpp2",
 	)
 }
 
@@ -305,8 +310,10 @@ func isUnset(field protoreflect.FieldDescriptor, value any) bool {
 // carries as text. In OCPP 1.6 these are limit and minChargingRate (sections
 // 7.13 and 7.14).
 func isDecimal(field protoreflect.FieldDescriptor) bool {
-	return encodingOf(field) == types.Encoding_ENCODING_DECIMAL ||
-		field.Name() == "limit" || field.Name() == "min_charging_rate"
+	return hasEncoding(
+		field,
+		types201.Encoding_ENCODING_DECIMAL, types21.Encoding_ENCODING_DECIMAL,
+	) || field.Name() == "limit" || field.Name() == "min_charging_rate"
 }
 
 // each applies convert to value, or to each item when value is a list.
@@ -348,7 +355,12 @@ func specValue(enum protoreflect.EnumDescriptor, name string) string {
 		return ""
 	}
 
-	return fmt.Sprint(proto.GetExtension(value.Options(), types.E_SpecValue))
+	options := value.Options()
+	if proto.HasExtension(options, types21.E_SpecValue) {
+		return fmt.Sprint(proto.GetExtension(options, types21.E_SpecValue))
+	}
+
+	return fmt.Sprint(proto.GetExtension(options, types201.E_SpecValue))
 }
 
 // specEnum returns the spec's form of the proto enum value name: each word
