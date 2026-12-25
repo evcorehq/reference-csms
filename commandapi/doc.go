@@ -28,6 +28,8 @@
 //
 //	200 {"status": "Accepted"}
 //
+// Commands to one station run one after the other, as the engine sends them.
+//
 // # The limit of a list
 //
 // A Charging Station of OCPP 2.0.1 reports how many items one request may have

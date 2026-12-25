@@ -65,6 +65,7 @@ type handler struct {
 	engine   grpc.ClientConnInterface
 	stations admin.AdministrationServiceClient
 	limits   *limits
+	turns    *turns
 }
 
 // NewHandler returns an http.Handler that serves the operator commands through
@@ -75,6 +76,7 @@ func NewHandler(engine grpc.ClientConnInterface) http.Handler {
 		engine:   engine,
 		stations: admin.NewAdministrationServiceClient(engine),
 		limits:   new(limits),
+		turns:    new(turns),
 	}
 
 	mux := http.NewServeMux()
@@ -121,6 +123,14 @@ func (h handler) send(writer http.ResponseWriter, request *http.Request) {
 
 	field := operation.Input().Fields().ByName(stationIDField)
 	message.Set(field, stringValue(stationID))
+
+	done, err := h.turns.wait(request.Context(), stationID)
+	if err != nil {
+		writeCallError(writer, status.FromContextError(err).Err())
+
+		return
+	}
+	defer done()
 
 	h.call(
 		request.Context(), writer, stationID, operation,
