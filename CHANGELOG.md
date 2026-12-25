@@ -10,6 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `decider/ocpp21.NewServer` takes a `Services` with the parts of the CSMS that
+  give the answers, in place of a `Costs` and a `Signer`.
+- `token.Token` has an `Account`: the balance, the tariff and the energy
+  transfers of the driver.
 - `cost.NewCalculator` and `cost.Transactions` are now `cost.NewCalculator201`
   and `cost.Transactions201`, next to the ones of OCPP 2.1.
 - `renewal.Sender` takes the requestId of the request, or nil.
@@ -41,6 +45,22 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Every profile of OCPP 2.1. The Decider gives the answers for transaction
+  limits (E16), prepaid cards (C17), payments (C18 to C25), tariffs (I08),
+  charging needs and dynamic profiles (K15 to K20 and K28), contract
+  certificates (C07, M01, M02 and M06), event streams (N11) and bidirectional
+  charging (Q01 and Q02). The new packages `charging`, `payment` and `contract`
+  hold them.
+- The token API takes `balance`, `tariff` and `energyTransfer`.
+- The new packages `chargingapi` and `paymentapi` add routes to the HTTP API:
+  the limit of a transaction, the charging profiles switch, the call of a
+  payment terminal, the page behind a QR code and the receipts.
+- `renewal.NewV2G` and `renewal.V2G21` renew the V2G certificates of the
+  stations, with the new settings `OCPP_V2G_CA_CERT_FILE` and
+  `OCPP_V2G_CA_KEY_FILE`. `OCPP_PUBLIC_URL` and `OCPP_WEB_PAYMENT_SECRET` are
+  new too.
+- The HTTP API reads a body of up to 64 KiB. It refuses the number of an
+  enumeration value, which the spec does not have.
 - The terminal UI shows each CALL that the engine refused, with the errorCode
   and the rule (the event `CallRefused` of OCPP 1.6).
 - OCPP 2.1. The new package `decider/ocpp21` serves its Decider API,

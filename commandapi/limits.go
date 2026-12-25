@@ -19,6 +19,9 @@ const itemsPerMessage = "ItemsPerMessage"
 // getVariables is the operation whose answer reports the limits.
 const getVariables = "GetVariables"
 
+// noItems is the length of an empty list.
+const noItems = 0
+
 // limitedList is the list of a request that ItemsPerMessage limits.
 type limitedList struct {
 	// component is the Component that has the Variable.

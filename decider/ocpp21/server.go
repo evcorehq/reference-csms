@@ -2,7 +2,6 @@ package ocpp21
 
 import (
 	"context"
-	"errors"
 
 	apidecider "github.com/evcorehq/ocppapi/ocpp21/decider"
 	"github.com/evcorehq/ocppapi/ocpp21/messages"
@@ -40,6 +39,9 @@ const tokenExpired = types.
 const tokenInvalid = types.
 	AuthorizationStatusEnumType_AUTHORIZATION_STATUS_ENUM_TYPE_INVALID
 
+const tokenNoCredit = types.
+	AuthorizationStatusEnumType_AUTHORIZATION_STATUS_ENUM_TYPE_NO_CREDIT
+
 const tokenUnknown = types.
 	AuthorizationStatusEnumType_AUTHORIZATION_STATUS_ENUM_TYPE_UNKNOWN
 
@@ -54,38 +56,6 @@ const bootRejected = types.
 
 const unknownVendorID = types.
 	DataTransferStatusEnumType_DATA_TRANSFER_STATUS_ENUM_TYPE_UNKNOWN_VENDOR_ID
-
-const signAccepted = types.
-	GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
-
-const signRejected = types.
-	GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
-
-// started is the eventType of the first event of a transaction.
-const started = types.
-	TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_STARTED
-
-// The certificateTypes for ISO 15118.
-//
-//nolint:revive // the generated names are long
-const (
-	v2gCertificate = types.
-			CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
-	v2g20Certificate = types.
-				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G20_CERTIFICATE
-)
-
-// Server is the DeciderService of OCPP 2.1 on a [decider.Decider]. Build it
-// with [NewServer] and register it with
-// apidecider.RegisterDeciderServiceServer. It is safe for concurrent use when
-// the Decider is.
-type Server struct {
-	apidecider.UnimplementedDeciderServiceServer
-
-	decider *decider.Decider
-	costs   Costs
-	signer  Signer
-}
 
 // Costs gives the cost of a transaction. A cost.Calculator21 is one.
 type Costs interface {
@@ -109,22 +79,48 @@ type Signer interface {
 	) error
 }
 
+// Server is the DeciderService of OCPP 2.1 on a [decider.Decider]. Build it
+// with [NewServer] and register it with
+// apidecider.RegisterDeciderServiceServer. It is safe for concurrent use when
+// the Decider is.
+type Server struct {
+	apidecider.UnimplementedDeciderServiceServer
+
+	decider  *decider.Decider
+	services Services
+}
+
+// Services holds what the Server needs next to the Decider. Each one can be
+// nil.
+type Services struct {
+	// Costs gives the cost of a transaction. Without it no cost is known.
+	Costs Costs
+	// Signer gets the requests for a ChargingStationCertificate signed.
+	// Without it they are Rejected.
+	Signer Signer
+	// V2GSigner is the Signer for a V2GCertificate.
+	V2GSigner Signer
+	// Sessions holds the running transactions. Without it a transaction has no
+	// limit, and an EV gets no charging profile.
+	Sessions Sessions
+	// Payments holds the ad hoc payments. Without it no receipt is given.
+	Payments Payments
+	// Certificates checks the contract certificates. Without it none is valid.
+	Certificates Certificates
+	// Contracts gives the contract certificates for an EV. Without it an EV
+	// gets none.
+	Contracts Contracts
+}
+
 var _ apidecider.DeciderServiceServer = (*Server)(nil)
 
-// NewServer returns a Server that answers from dec, gives the total cost from
-// costs, and gets the Certificate Signing Requests signed by signer. A nil
-// costs knows no cost, and a nil signer rejects every request.
-func NewServer(
-	dec *decider.Decider,
-	costs Costs,
-	signer Signer,
-) *Server {
+// NewServer returns a Server that answers from dec and services.
+func NewServer(dec *decider.Decider, services Services) *Server {
 	return &Server{
 		UnimplementedDeciderServiceServer: apidecider.
 			UnimplementedDeciderServiceServer{},
-		decider: dec,
-		costs:   costs,
-		signer:  signer,
+		decider:  dec,
+		services: services,
 	}
 }
 
@@ -161,53 +157,6 @@ func registrationStatus(
 	}
 }
 
-// Authorize answers the idTokenInfo of the idToken (C01.FR.02).
-func (s *Server) Authorize(
-	ctx context.Context,
-	request *apidecider.AuthorizeRequest,
-) (*apidecider.AuthorizeResponse, error) {
-	info, err := s.idTokenInfo(ctx, request.GetRequest().GetIdToken())
-	if err != nil {
-		return nil, err
-	}
-
-	answer := new(messages.AuthorizeResponse)
-	answer.IdTokenInfo = info
-
-	return &apidecider.AuthorizeResponse{Response: answer}, nil
-}
-
-// TransactionEvent answers the idTokenInfo of the idToken, when the event has
-// one (E01.FR.12), and the totalCost when it is known: the running cost when
-// the eventType is Updated (I02.FR.01), the final cost when it is Ended
-// (I03.FR.02).
-func (s *Server) TransactionEvent(
-	ctx context.Context,
-	request *apidecider.TransactionEventRequest,
-) (*apidecider.TransactionEventResponse, error) {
-	answer := new(messages.TransactionEventResponse)
-
-	if idToken := request.GetRequest().GetIdToken(); idToken != nil {
-		info, err := s.idTokenInfo(ctx, idToken)
-		if err != nil {
-			return nil, err
-		}
-
-		answer.IdTokenInfo = info
-	}
-
-	if s.costs != nil && request.GetRequest().GetEventType() != started {
-		total, isKnown := s.costs.TotalCost(
-			ctx, request.GetStationId(), request.GetRequest(),
-		)
-		if isKnown {
-			answer.TotalCost = &total
-		}
-	}
-
-	return &apidecider.TransactionEventResponse{Response: answer}, nil
-}
-
 // DataTransfer answers UnknownVendorId: this CSMS knows no vendorId
 // (P02.FR.06).
 func (*Server) DataTransfer(
@@ -218,72 +167,6 @@ func (*Server) DataTransfer(
 	answer.Status = unknownVendorID
 
 	return &apidecider.DataTransferResponse{Response: answer}, nil
-}
-
-// SignCertificate answers Accepted when the signer accepts the request
-// (A02.FR.11), and Rejected otherwise (A02.FR.12). It rejects a request for a
-// V2GCertificate or a V2G20Certificate, because this CSMS does not serve ISO
-// 15118.
-func (s *Server) SignCertificate(
-	ctx context.Context,
-	request *apidecider.SignCertificateRequest,
-) (*apidecider.SignCertificateResponse, error) {
-	answer := new(messages.SignCertificateResponse)
-	answer.Status = signRejected
-
-	sign := request.GetRequest()
-	if s.signer == nil ||
-		sign.GetCertificateType() == v2gCertificate ||
-		sign.GetCertificateType() == v2g20Certificate {
-		return &apidecider.SignCertificateResponse{Response: answer}, nil
-	}
-
-	err := s.signer.SignRequest(
-		ctx, request.GetStationId(), sign.GetCsr(), sign.RequestId,
-	)
-	if err == nil {
-		answer.Status = signAccepted
-	}
-
-	return &apidecider.SignCertificateResponse{Response: answer}, nil
-}
-
-// idTokenInfo returns the idTokenInfo of idToken from the token table. A store
-// failure is the gRPC error Unavailable, and an idToken that is no token id is
-// InvalidArgument.
-func (s *Server) idTokenInfo(
-	ctx context.Context,
-	idToken *types.IdTokenType,
-) (*types.IdTokenInfoType, error) {
-	info := new(types.IdTokenInfoType)
-
-	if idToken.GetType() == noAuthorization {
-		info.Status = tokenAccepted
-
-		return info, nil
-	}
-
-	tokenID, err := token.NewID(idToken.GetIdToken())
-	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, msgBadIDToken)
-	}
-
-	found, err := s.decider.Authorize(ctx, tokenID)
-
-	switch {
-	case err == nil:
-	case errors.Is(err, decider.ErrUnknownToken):
-		info.Status = tokenUnknown
-
-		return info, nil
-	default:
-		return nil, status.Error(codes.Unavailable, msgStoreFailed)
-	}
-
-	info.Status = authorizationStatus(found.Status)
-	info.GroupIdToken = groupIDToken(found.GroupID)
-
-	return info, nil
 }
 
 // groupIDToken returns the groupIdToken of a group, or nil for no group. Its

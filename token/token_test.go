@@ -142,3 +142,23 @@ func TestNewStatusErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckBalance(t *testing.T) {
+	t.Parallel()
+
+	for text, want := range map[string]error{
+		"":                    nil,
+		"0":                   nil,
+		"-1.5":                nil,
+		"123456789012.123456": nil,
+		"1.1234567":           token.ErrInvalidBalance,
+		"1234567890123":       token.ErrInvalidBalance,
+		"1e3":                 token.ErrInvalidBalance,
+		"ten":                 token.ErrInvalidBalance,
+	} {
+		err := token.CheckBalance(text)
+		if !errors.Is(err, want) {
+			t.Errorf("CheckBalance(%q) = %v; want %v", text, err, want)
+		}
+	}
+}

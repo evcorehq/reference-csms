@@ -72,6 +72,9 @@ docker run -p 8081:8081 -p 8082:8082 -e OCPP_ENGINE_API_TOKEN -e OCPP_DATABASE_U
 | `OCPP_ENGINE_API_CA_FILE` | No | PEM file with the CAs that signed the certificate of the engine's API. It turns on TLS |
 | `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the Decider services of OCPP 1.6, OCPP 2.0.1 and OCPP 2.1 listen (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
 | `OCPP_STATION_CA_CERT_FILE`, `OCPP_STATION_CA_KEY_FILE` | No | PEM files with the certificate and the private key of a test Certificate Authority, which signs the new certificates of the stations. Set both, or neither: then every `SignCertificate.req` of OCPP 1.6 and `SignCertificateRequest` of OCPP 2.0.1 and 2.1 is Rejected |
+| `OCPP_V2G_CA_CERT_FILE`, `OCPP_V2G_CA_KEY_FILE` | No | PEM files with the certificate and the private key of a test V2G root or sub CA (ISO 15118). It signs the V2G certificates of the stations of OCPP 2.1, and the contract certificates of the drivers are valid only below it. Set both, or neither: then those requests are Rejected and no contract certificate is valid |
+| `OCPP_PUBLIC_URL` | No | The address where a driver reaches the HTTP API, such as `https://csms.example.com`. The receipts of OCPP 2.1 use it. Without it a station gets no receipt |
+| `OCPP_WEB_PAYMENT_SECRET` | No | The secret that the stations share for the one-time password in their QR code (OCPP 2.1, use case C25). Without it no QR code is valid |
 | `OCPP_PRICE_PER_KWH` | No | The price of one kWh with taxes, as a decimal such as `0.25`. With it a station of OCPP 2.0.1 or 2.1 gets the running cost with each meter reading of a transaction, and the final cost when it ends. `0` makes every transaction free. Without it the cost is not known, and the station gets none |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
@@ -151,10 +154,15 @@ What runs today:
 | Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table, and the boot of a station from the boot answers |
 | Decider service, OCPP 1.6 | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification from the boot answers, idTagInfo with parentIdTag of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId, SignCertificate Accepted when `renewal` accepts the request |
 | Decider service, OCPP 2.0.1 | [`decider/ocpp201`](decider/ocpp201) | The OCPP 2.0.1 DeciderService of `ocppapi` over gRPC: BootNotification from the boot answers, idTokenInfo with groupIdToken of Authorize and TransactionEvent from the token table (unknown idToken: Unknown; type NoAuthorization: Accepted), the running and the final totalCost of a transaction from `cost`, DataTransfer UnknownVendorId, SignCertificate Accepted when `renewal` accepts the request |
-| Decider service, OCPP 2.1 | [`decider/ocpp21`](decider/ocpp21) | The OCPP 2.1 DeciderService of `ocppapi` over gRPC. It answers as the one of OCPP 2.0.1 does, and the certificate goes back with the `requestId` of the request (A02.FR.25) |
+| Decider service, OCPP 2.1 | [`decider/ocpp21`](decider/ocpp21) | The OCPP 2.1 DeciderService of `ocppapi` over gRPC. It answers as the one of OCPP 2.0.1 does, and gives the answers of the new profiles: transaction limits, tariffs, energy transfers, charging needs, contract certificates, payments and event streams |
 | Total cost | [`cost`](cost) | The running and the final cost of a transaction of OCPP 2.0.1 or 2.1: its energy, from the engine's Data API, times one price per kWh |
+| Running transactions, OCPP 2.1 | [`charging`](charging) | The limit of a transaction, the charging profile for the needs of an EV, and the values of a dynamic one ([ADR 0007](docs/adr/0007-transactions-in-memory.md)) |
+| Contracts, OCPP 2.1 | [`contract`](contract) | Checks a contract certificate with its OCSP responder (Plug & Charge), and offers test contracts to an EV ([ADR 0006](docs/adr/0006-ocsp-for-contract-certificates.md)) |
+| Payments, OCPP 2.1 | [`payment`](payment) | Test payments at a terminal or behind a QR code. No money moves |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Boot answer API | [`bootapi`](bootapi) | Read and set the boot answer of a station over HTTP, in JSON |
+| Charging API | [`chargingapi`](chargingapi) | Set the limit of a transaction, and turn the charging profiles for an EV off, over HTTP |
+| Payment API | [`paymentapi`](paymentapi) | The call of a payment terminal, the page behind a QR code and the receipts, over HTTP |
 | Engine connection | [`engineapi`](engineapi) | The gRPC connection to the engine's APIs, with its token and TLS. Any Go CSMS can use it |
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's request payload: the operations the CSMS sends in the OCPP version of the station, through the engine's Command API; the answer is the station's response payload. It splits a list that is longer than the station's `ItemsPerMessage` (OCPP 2.0.1 and 2.1) |
 | Certificate renewal | [`renewal`](renewal) | Checks the Certificate Signing Request of a station, signs it with a test Certificate Authority and sends the certificate with CertificateSigned ([ADR 0005](docs/adr/0005-test-certificate-authority.md)) |
@@ -192,6 +200,16 @@ curl -X DELETE localhost:8081/tokens/card-1
 | `PUT /tokens/{id}` with `{"status": "...", "groupId": "..."}` | `groupId` is optional: parentIdTag in OCPP 1.6, groupIdToken in OCPP 2.0.1 and 2.1. 200, the token stored; it adds the token or replaces the one with the same id, in any case |
 | `DELETE /tokens/{id}` | 204; 404 when there is none |
 
+For OCPP 2.1 a token can say more about its driver: `balance`, the money on a
+prepaid card; `tariff`, the TariffType of the spec; and `energyTransfer`, the
+energy transfers that the driver may use:
+
+```sh
+curl -X PUT localhost:8081/tokens/CARD-2 -d '{"status":"Accepted",
+  "balance":20,"tariff":{"tariffId":"T1","currency":"EUR"},
+  "energyTransfer":["AC_three_phase","AC_BPT"]}'
+```
+
 The answer that a station gets when it boots, with `curl`. Without one the
 station is Accepted, with a heartbeat interval of 60 seconds:
 
@@ -219,12 +237,22 @@ the station is not accepted yet, so OCPP 2.x forbids the command, 502 when
 the station answers with a CALLERROR, 503 when the station is not connected
 and 504 when it does not answer in time.
 
+For the stations of OCPP 2.1 the HTTP API has these routes too:
+
+| Route | What it does |
+| --- | --- |
+| `PUT /stations/{id}/transaction-limit` with `{"maxEnergy": 10000}` | Sets the limit of the transaction, in `maxCost`, `maxEnergy` (Wh), `maxTime` (s) or `maxSoC` (%). The station gets it in the response to its next event. 204 |
+| `PUT /stations/{id}/charging-profiles` with `{"provide": false}` | Turns off the charging profiles for the needs of an EV, or on again. 204 |
+| `POST /stations/{id}/payments` with `{"evseId": 1, "limit": {"maxCost": 50}}` | A payment terminal authorized a card: starts the transaction. 200 with `pspRef` and `status` |
+| `GET /pay/{station}/{evse}/{totp}/{version}` | The page behind the QR code of a station. The query can have `maxenergy`, `maxtime` and `maxcost` |
+| `GET /receipts/{pspRef}` | The receipt of a payment |
+
 The HTTP API has no authentication and no TLS, and by default it listens
 on every interface. Serve it only on a trusted network, such as a test rig
 or the host of a demo.
 
 A refused request gets `{"error": "..."}`: 400 for an invalid id, status
-or body, 404, 405, 413 for a body over 1 KiB, and 500 when the store
+or body, 404, 405, 413 for a body over 64 KiB, and 500 when the store
 fails.
 
 ## Dependencies
@@ -238,6 +266,7 @@ modules:
 | [`github.com/golang-migrate/migrate/v4`](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0004](docs/adr/0004-golang-migrate.md)). The standard library has no migration tool; this one replaced 240 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `postgres` imports it |
 | [`github.com/evcorehq/ocppapi`](https://github.com/evcorehq/ocppapi) | The Decider and Command APIs of OCPP 1.6, the only engine piece this CSMS imports (plan "Repositories and modules") |
 | [`google.golang.org/grpc`](https://github.com/grpc/grpc-go) | The gRPC server of the Decider service and the client of the engine's Command API (ADR 0014 in evcorehq/ocpp) |
+| [`golang.org/x/crypto`](https://pkg.go.dev/golang.org/x/crypto/ocsp) | Only its package `ocsp`: the OCSP requests and responses of contract certificates ([ADR 0006](docs/adr/0006-ocsp-for-contract-certificates.md)). The standard library has none |
 | [`google.golang.org/protobuf`](https://github.com/protocolbuffers/protobuf-go) | protojson and protoreflect: the spec's JSON payload of an operator command to and from the Command API's messages |
 | [`charm.land/bubbletea/v2`](https://github.com/charmbracelet/bubbletea) | Terminal UI only: the program loop, the keys and the screen ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
 | [`charm.land/lipgloss/v2`](https://github.com/charmbracelet/lipgloss) | Terminal UI only: colors and layout (ADR 0003) |

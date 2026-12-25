@@ -37,7 +37,10 @@ func TestMemoryStoreConcurrent(t *testing.T) {
 			_ = store.Put(
 				ctx,
 				token.Token{
-					ID: tokenID, Status: token.StatusAccepted, GroupID: "",
+					ID:      tokenID,
+					Status:  token.StatusAccepted,
+					GroupID: "",
+					Account: token.Account{},
 				},
 			)
 			_, _ = store.Get(ctx, tokenID)

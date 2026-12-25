@@ -15,8 +15,11 @@ type ReferenceCsmsBootAnswer struct {
 }
 
 type ReferenceCsmsToken struct {
-	ID      string
-	IDKey   string
-	Status  string
-	GroupID sql.NullString
+	ID             string
+	IDKey          string
+	Status         string
+	GroupID        sql.NullString
+	Balance        string
+	Tariff         string
+	EnergyTransfer string
 }

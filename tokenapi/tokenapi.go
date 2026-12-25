@@ -1,9 +1,12 @@
 package tokenapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
+	"github.com/evcorehq/reference-csms/internal/accounts"
 	"github.com/evcorehq/reference-csms/internal/httpjson"
 	"github.com/evcorehq/reference-csms/token"
 )
@@ -17,12 +20,24 @@ type Token struct {
 	Status string `json:"status"`
 	// GroupID is the group of the token, or empty.
 	GroupID string `json:"groupId,omitempty"`
+	// Balance is the money on a prepaid card, or empty. Only OCPP 2.1 uses it
+	// and the two members below.
+	Balance json.Number `json:"balance,omitempty"`
+	// Tariff is the TariffType of the driver, as the spec writes it.
+	Tariff json.RawMessage `json:"tariff,omitempty"`
+	// EnergyTransfer holds the energy transfers that the driver may use
+	// (EnergyTransferModeEnumType).
+	EnergyTransfer []string `json:"energyTransfer,omitempty"`
 }
 
 // putBody is the body of PUT /tokens/{id}.
 type putBody struct {
 	Status  string `json:"status"`
 	GroupID string `json:"groupId"`
+
+	Balance        json.Number     `json:"balance"`
+	Tariff         json.RawMessage `json:"tariff"`
+	EnergyTransfer []string        `json:"energyTransfer"`
 }
 
 // The messages of the errors the API writes itself.
@@ -31,6 +46,9 @@ const (
 	msgNotFound    = "token not found"
 	msgNoRoute     = "no such route"
 )
+
+// separator separates the energy transfers of a token.Account.
+const separator = ","
 
 // handler serves the routes of the token API on one token.Store.
 type handler struct {
@@ -177,7 +195,10 @@ func readToken(
 		tok.GroupID, groupErr = token.NewID(body.GroupID)
 	}
 
-	err := errors.Join(statusErr, groupErr)
+	account, accountErr := readAccount(body)
+	tok.Account = account
+
+	err := errors.Join(statusErr, groupErr, accountErr)
 	if err != nil {
 		httpjson.Error(writer, http.StatusBadRequest, err.Error())
 
@@ -187,10 +208,38 @@ func readToken(
 	return tok, true
 }
 
-func fromToken(tok token.Token) Token {
-	return Token{
-		ID:      tok.ID.String(),
-		Status:  tok.Status.String(),
-		GroupID: tok.GroupID.String(),
+// readAccount returns the account in the body of a PUT.
+func readAccount(body putBody) (token.Account, error) {
+	account := token.Account{
+		Balance:        body.Balance.String(),
+		Tariff:         "",
+		EnergyTransfer: strings.Join(body.EnergyTransfer, separator),
 	}
+
+	if tariff := string(body.Tariff); tariff != "null" {
+		account.Tariff = tariff
+	}
+
+	_, err := accounts.Read(account)
+
+	return account, errors.Join(token.CheckBalance(account.Balance), err)
+}
+
+func fromToken(tok token.Token) Token {
+	shown := Token{
+		ID:             tok.ID.String(),
+		Status:         tok.Status.String(),
+		GroupID:        tok.GroupID.String(),
+		Balance:        json.Number(tok.Account.Balance),
+		Tariff:         json.RawMessage(tok.Account.Tariff),
+		EnergyTransfer: nil,
+	}
+
+	if tok.Account.EnergyTransfer != "" {
+		shown.EnergyTransfer = strings.Split(
+			tok.Account.EnergyTransfer, separator,
+		)
+	}
+
+	return shown
 }

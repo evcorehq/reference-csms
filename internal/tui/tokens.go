@@ -138,6 +138,7 @@ func (m *Model) pressTokens(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, m.keys.add):
 		return m.openTokenForm("New token", tokenapi.Token{
 			ID: "", Status: token.StatusAccepted.String(), GroupID: "",
+			Balance: "", Tariff: nil, EnergyTransfer: nil,
 		})
 	case place < 0:
 	case key.Matches(msg, m.keys.up):
@@ -169,6 +170,8 @@ func (m *Model) acceptRefused() tea.Cmd {
 		ID:      refused[0].GetStartTransaction().GetIdTag(),
 		Status:  token.StatusAccepted.String(),
 		GroupID: "",
+
+		Balance: "", Tariff: nil, EnergyTransfer: nil,
 	})
 }
 

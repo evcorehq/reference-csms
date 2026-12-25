@@ -15,3 +15,5 @@ supersedes it, and set the old record's status to "Superseded by NNNN".
 | [0003](0003-terminal-ui-with-charm.md) | A terminal UI with the Charm libraries | Accepted |
 | [0004](0004-golang-migrate.md) | golang-migrate runs the migrations | Accepted |
 | [0005](0005-test-certificate-authority.md) | A test Certificate Authority for certificate renewal | Accepted |
+| [0006](0006-ocsp-for-contract-certificates.md) | golang.org/x/crypto/ocsp checks contract certificates | Accepted |
+| [0007](0007-transactions-in-memory.md) | Running transactions of OCPP 2.1 stay in memory | Accepted |

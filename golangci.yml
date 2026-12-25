@@ -35,7 +35,9 @@ linters:
   settings:
     exhaustruct_v5:
       # No type is listed: this repository uses no OCPP primitive library.
-      allow-empty-patterns: []
+      # An empty Account is the one of a token without an account.
+      allow-empty-patterns:
+        - '.*/token\.Account$'
     gomoddirectives:
       # go.mod replaces github.com/evcorehq/testkit with the clone beside
       # this one until testkit is published. Remove this setting with the
@@ -112,6 +114,8 @@ linters:
             - charm.land/huh/v2
             - github.com/charmbracelet/harmonica
             - charm.land/lipgloss/v2
+            # ocsp, for the OCSP requests of contract certificates (ADR 0006).
+            - golang.org/x/crypto
             # testdb for the integration tests: PostgreSQL 19 in
             # Testcontainers (ADR 0001, docs/testing.md section 5).
             - github.com/evcorehq/testkit
@@ -137,6 +141,14 @@ linters:
           - revive
         text: "line-length-limit"
         source: '^\t// '
+      # The generated name of an enum value of OCPP 2.1 alone can be longer
+      # than a line. The tests use many of them.
+      - path: '_test\.go$'
+        linters:
+          - lll
+          - revive
+        text: "line-length-limit|The line is"
+        source: '\w+_ENUM_TYPE_'
       - path: example.*_test\.go
         linters:
           - lll
@@ -160,6 +172,15 @@ linters:
         linters:
           - exhaustruct_v5
       - path: '^(fleet|internal/tui|cmd/reference-csms-tui)/.*_test\.go$'
+        linters:
+          - revive
+        text: "add-constant: avoid magic numbers"
+      # The same goes for the tests of the packages that build messages of
+      # OCPP 2.1.
+      - path: '^(charging|chargingapi|contract|payment|paymentapi|decider/ocpp21|internal/(accounts|specjson))/.*_test\.go$'
+        linters:
+          - exhaustruct_v5
+      - path: '^(charging|chargingapi|contract|payment|paymentapi|decider/ocpp21|internal/(accounts|specjson))/.*_test\.go$'
         linters:
           - revive
         text: "add-constant: avoid magic numbers"

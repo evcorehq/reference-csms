@@ -24,11 +24,14 @@ func ExampleServer_Authorize() {
 	var tokens token.MemoryStore
 
 	_ = tokens.Put(ctx, token.Token{
-		ID: "04A2B3C4", Status: token.StatusAccepted, GroupID: "FLEET",
+		ID:      "04A2B3C4",
+		Status:  token.StatusAccepted,
+		GroupID: "FLEET",
+		Account: token.Account{},
 	})
 
 	server := ocpp21.NewServer(
-		decider.New(&tokens, new(boot.MemoryStore)), nil, nil,
+		decider.New(&tokens, new(boot.MemoryStore)), ocpp21.Services{},
 	)
 
 	for _, idToken := range []string{"04a2b3c4", "FFFFFFFF"} {

@@ -22,6 +22,7 @@ import (
 const (
 	stationID     = "CS001"
 	acceptedToken = "ACCEPTED"
+	blockedToken  = "BLOCKED"
 	group         = "FLEET"
 )
 
@@ -82,8 +83,20 @@ func (*failingBoots) Get(context.Context, string) (boot.Answer, error) {
 // failingServer returns a Server whose stores fail.
 func failingServer() *ocpp21.Server {
 	return ocpp21.NewServer(
-		decider.New(new(failingTokens), new(failingBoots)), nil, nil,
+		decider.New(new(failingTokens), new(failingBoots)), ocpp21.Services{},
 	)
+}
+
+// tokenOf returns a token without an account.
+func tokenOf(
+	tokenID token.ID,
+	answer token.Status,
+	group token.ID,
+) token.Token {
+	return token.Token{
+		ID: tokenID, Status: answer, GroupID: group,
+		Account: token.Account{},
+	}
 }
 
 // newServer returns a Server on an in-memory token table with one token of
@@ -94,10 +107,10 @@ func newServer(t *testing.T) *ocpp21.Server {
 	var tokens token.MemoryStore
 
 	for _, row := range []token.Token{
-		{ID: acceptedToken, Status: token.StatusAccepted, GroupID: group},
-		{ID: "BLOCKED", Status: token.StatusBlocked, GroupID: ""},
-		{ID: "EXPIRED", Status: token.StatusExpired, GroupID: ""},
-		{ID: "INVALID", Status: token.StatusInvalid, GroupID: ""},
+		tokenOf(acceptedToken, token.StatusAccepted, group),
+		tokenOf(blockedToken, token.StatusBlocked, ""),
+		tokenOf("EXPIRED", token.StatusExpired, ""),
+		tokenOf("INVALID", token.StatusInvalid, ""),
 	} {
 		err := tokens.Put(t.Context(), row)
 		if err != nil {
@@ -106,7 +119,7 @@ func newServer(t *testing.T) *ocpp21.Server {
 	}
 
 	return ocpp21.NewServer(
-		decider.New(&tokens, new(boot.MemoryStore)), nil, nil,
+		decider.New(&tokens, new(boot.MemoryStore)), ocpp21.Services{},
 	)
 }
 
@@ -176,7 +189,7 @@ func TestIdTokenInfo(t *testing.T) {
 	}{
 		{idToken(acceptedToken, rfid), group, tokenAccepted},
 		{idToken("accepted", rfid), group, tokenAccepted},
-		{idToken("BLOCKED", rfid), "", tokenBlocked},
+		{idToken(blockedToken, rfid), "", tokenBlocked},
 		{idToken("EXPIRED", rfid), "", tokenExpired},
 		{idToken("INVALID", rfid), "", tokenInvalid},
 		{idToken("OTHER", rfid), "", tokenUnknown},
@@ -238,7 +251,7 @@ func TestBootNotification(t *testing.T) {
 
 	boots := new(boot.MemoryStore)
 	server := ocpp21.NewServer(
-		decider.New(new(token.MemoryStore), boots), nil, nil,
+		decider.New(new(token.MemoryStore), boots), ocpp21.Services{},
 	)
 	request := new(apidecider.BootNotificationRequest)
 	request.StationId = stationID
@@ -303,11 +316,13 @@ func TestTransactionEvent_TotalCost(t *testing.T) {
 		request := new(messages.TransactionEventRequest)
 		request.EventType = test.eventType
 
-		answer, err := ocpp21.NewServer(dec, test.costs, nil).TransactionEvent(
-			t.Context(), &apidecider.TransactionEventRequest{
-				StationId: stationID, Request: request,
-			},
-		)
+		services := ocpp21.Services{Costs: test.costs}
+		answer, err := ocpp21.NewServer(dec, services).
+			TransactionEvent(
+				t.Context(), &apidecider.TransactionEventRequest{
+					StationId: stationID, Request: request,
+				},
+			)
 
 		got := answer.GetResponse()
 		if err != nil || got.GetTotalCost() != test.want ||
@@ -331,10 +346,9 @@ func (s signer) SignRequest(
 	return nil
 }
 
-// A SignCertificateRequest that the signer accepts is Accepted (A02.FR.11).
-// Any other one, and one for ISO 15118, is Rejected (A02.FR.12).
-//
-//nolint:revive // the generated names are long
+// A SignCertificateRequest that the signer accepts is Accepted (A02.FR.11). Any
+// other one is Rejected (A02.FR.12). A V2GCertificate has its own signer, and a
+// V2G20Certificate has none.
 func TestSignCertificate(t *testing.T) {
 	t.Parallel()
 
@@ -351,11 +365,12 @@ func TestSignCertificate(t *testing.T) {
 		rejected = types.
 				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
 		good = "good"
+		v2g  = "v2g"
 	)
 
 	server := ocpp21.NewServer(
 		decider.New(new(token.MemoryStore), new(boot.MemoryStore)),
-		nil, signer(good),
+		ocpp21.Services{Signer: signer(good), V2GSigner: signer(v2g)},
 	)
 
 	for _, test := range []struct {
@@ -366,6 +381,7 @@ func TestSignCertificate(t *testing.T) {
 		{good, forStation, accepted},
 		{good, omitted, accepted},
 		{good, forV2G, rejected},
+		{v2g, forV2G, accepted},
 		{good, forV2G20, rejected},
 		{"bad", forStation, rejected},
 	} {

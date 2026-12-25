@@ -17,6 +17,11 @@ const (
 	envStationCACertFile        = "OCPP_STATION_CA_CERT_FILE"
 	envStationCAKeyFile         = "OCPP_STATION_CA_KEY_FILE"
 	envPricePerKWh              = "OCPP_PRICE_PER_KWH"
+	envV2GCACertFile            = "OCPP_V2G_CA_CERT_FILE"
+	envV2GCAKeyFile             = "OCPP_V2G_CA_KEY_FILE"
+	envPublicURL                = "OCPP_PUBLIC_URL"
+	//nolint:gosec // the name of the setting, not the secret
+	envWebPaymentSecret = "OCPP_WEB_PAYMENT_SECRET"
 )
 
 // defaultOperatorAPIListenAddress is the address of the operator API (the
@@ -40,6 +45,13 @@ var errHalfStationCA = errors.New(
 		" go together: set both, or neither",
 )
 
+// errHalfV2GCA is returned when only one file of the V2G Certificate Authority
+// is set.
+var errHalfV2GCA = errors.New(
+	envV2GCACertFile + " and " + envV2GCAKeyFile +
+		" go together: set both, or neither",
+)
+
 // settings are the settings of the reference CSMS. Each one changes
 // infrastructure only.
 type settings struct {
@@ -57,6 +69,14 @@ type settings struct {
 	StationCAKeyFile string
 	// PricePerKWh is OCPP_PRICE_PER_KWH.
 	PricePerKWh string
+	// V2GCACertFile is OCPP_V2G_CA_CERT_FILE.
+	V2GCACertFile string
+	// V2GCAKeyFile is OCPP_V2G_CA_KEY_FILE.
+	V2GCAKeyFile string
+	// PublicURL is OCPP_PUBLIC_URL.
+	PublicURL string
+	// WebPaymentSecret is OCPP_WEB_PAYMENT_SECRET.
+	WebPaymentSecret string
 	// LogLevel is OCPP_LOG_LEVEL.
 	LogLevel slog.Level
 }
@@ -71,6 +91,10 @@ func readSettings(getenv func(string) string) (settings, error) {
 		StationCACertFile:        getenv(envStationCACertFile),
 		StationCAKeyFile:         getenv(envStationCAKeyFile),
 		PricePerKWh:              getenv(envPricePerKWh),
+		V2GCACertFile:            getenv(envV2GCACertFile),
+		V2GCAKeyFile:             getenv(envV2GCAKeyFile),
+		PublicURL:                getenv(envPublicURL),
+		WebPaymentSecret:         getenv(envWebPaymentSecret),
 		LogLevel:                 slog.LevelInfo,
 	}
 
@@ -88,6 +112,10 @@ func readSettings(getenv func(string) string) (settings, error) {
 
 	if (read.StationCACertFile == "") != (read.StationCAKeyFile == "") {
 		return settings{}, errHalfStationCA
+	}
+
+	if (read.V2GCACertFile == "") != (read.V2GCAKeyFile == "") {
+		return settings{}, errHalfV2GCA
 	}
 
 	level := getenv(envLogLevel)

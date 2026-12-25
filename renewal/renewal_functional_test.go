@@ -46,8 +46,6 @@ const (
 )
 
 // The answers of a Charge Point.
-//
-//nolint:revive // the generated names are long
 const (
 	signedAccepted = command.
 			CertificateSignedStatusEnumType_CERTIFICATE_SIGNED_STATUS_ENUM_TYPE_ACCEPTED
@@ -382,6 +380,45 @@ func checkUse(t *testing.T, got *x509.Certificate) {
 	if now.Before(got.NotBefore) ||
 		got.NotAfter.After(now.Add(authorityDays*day)) {
 		t.Errorf("valid from %v to %v", got.NotBefore, got.NotAfter)
+	}
+}
+
+// A V2G certificate is one of a server, below the root of the Authority. Its
+// subject is not compared with the one of the station.
+func TestNewV2G(t *testing.T) {
+	t.Parallel()
+
+	chains := make(chan string, oneReport)
+	authority := load(t, curveKey(t))
+	renewer := renewal.NewV2G(authority, func(
+		_ context.Context, _, chain string, _ *int32,
+	) (bool, error) {
+		chains <- chain
+
+		return true, nil
+	})
+	_ = run(t, renewer)
+
+	err := renewer.SignRequest(t.Context(), stationID,
+		csr(t, curveKey(t), "SECC", "Other CPO"), nil)
+	if err != nil {
+		t.Fatalf("SignRequest error = %v", err)
+	}
+
+	block, _ := pem.Decode([]byte(<-chains))
+
+	got, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:exhaustruct_v5 // Verify needs no more
+	_, err = got.Verify(x509.VerifyOptions{
+		Roots:     authority.Roots(),
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	})
+	if err != nil {
+		t.Errorf("Verify = %v; want a server certificate of the root", err)
 	}
 }
 

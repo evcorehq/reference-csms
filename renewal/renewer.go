@@ -43,6 +43,7 @@ type Renewer struct {
 	stations  Stations
 	send      Sender
 	waiting   chan accepted
+	usage     x509.ExtKeyUsage
 }
 
 // New returns a Renewer that has authority sign the requests, and sends the
@@ -57,6 +58,21 @@ func New(
 		stations:  stations,
 		send:      send,
 		waiting:   make(chan accepted, maxWaiting),
+		usage:     x509.ExtKeyUsageClientAuth,
+	}
+}
+
+// NewV2G returns a Renewer for the V2G certificates of the stations, which they
+// show to an EV (ISO 15118). authority is a V2G root or one of its sub CAs. The
+// Renewer does not check the subject of a request, because the engine does not
+// have the one of a V2G certificate. Use the Sender [V2G21].
+func NewV2G(authority *Authority, send Sender) *Renewer {
+	return &Renewer{
+		authority: authority,
+		stations:  nil,
+		send:      send,
+		waiting:   make(chan accepted, maxWaiting),
+		usage:     x509.ExtKeyUsageServerAuth,
 	}
 }
 
@@ -86,14 +102,7 @@ func (r *Renewer) SignRequest(
 		return err
 	}
 
-	answer, err := r.stations.GetStation(
-		ctx, &admin.GetStationRequest{StationId: stationID},
-	)
-	if err != nil {
-		return fmt.Errorf("renewal: read station: %w", err)
-	}
-
-	err = checkSubject(request, answer.GetStation().GetCertificateSubject())
+	err = r.checkStation(ctx, stationID, request)
 	if err != nil {
 		return err
 	}
@@ -127,9 +136,30 @@ func (r *Renewer) Run(
 	}
 }
 
+// checkStation compares the subject of request with the one that the engine has
+// for the station.
+func (r *Renewer) checkStation(
+	ctx context.Context,
+	stationID string,
+	request *x509.CertificateRequest,
+) error {
+	if r.stations == nil {
+		return nil
+	}
+
+	answer, err := r.stations.GetStation(
+		ctx, &admin.GetStationRequest{StationId: stationID},
+	)
+	if err != nil {
+		return fmt.Errorf("renewal: read station: %w", err)
+	}
+
+	return checkSubject(request, answer.GetStation().GetCertificateSubject())
+}
+
 // renew signs one request and sends the certificate.
 func (r *Renewer) renew(ctx context.Context, next accepted) error {
-	chain, err := r.authority.sign(next.request, time.Now())
+	chain, err := r.authority.sign(next.request, r.usage, time.Now())
 	if err != nil {
 		return err
 	}

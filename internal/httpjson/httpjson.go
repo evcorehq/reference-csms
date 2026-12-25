@@ -10,9 +10,9 @@ import (
 	"net/http"
 )
 
-// maxBodyBytes is the largest body that [Read] reads. The bodies hold one or
-// two short members, so 1 KiB is far more than they need.
-const maxBodyBytes = 1 << 10
+// maxBodyBytes is the largest body that [Read] reads. The largest one holds the
+// tariff of a token.
+const maxBodyBytes = 64 << 10
 
 // bodyError is the format of an error in the body.
 const bodyError = "body: %w"
@@ -26,8 +26,8 @@ type errorBody struct {
 }
 
 // Read decodes the request body into target. The body must hold one JSON
-// object with no unknown member and nothing after it, in at most 1 KiB. For any
-// other body Read writes the answer, 400 or 413, and returns false.
+// object with no unknown member and nothing after it, in at most 64 KiB. For
+// any other body Read writes the answer, 400 or 413, and returns false.
 func Read(
 	writer http.ResponseWriter,
 	request *http.Request,

@@ -3,6 +3,7 @@ package token
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -33,6 +34,8 @@ var (
 	// ErrInvalidStatus is returned for a [Status] the token table does not
 	// store.
 	ErrInvalidStatus = errors.New("token: invalid status")
+	// ErrInvalidBalance is returned for a balance that is no decimal.
+	ErrInvalidBalance = errors.New("token: invalid balance")
 	// ErrNotFound is returned by a [Store] when no token has the given [ID].
 	ErrNotFound = errors.New("token: not found")
 )
@@ -132,6 +135,19 @@ func (s Status) String() string {
 	return string(s)
 }
 
+// balanceForm is the form of a balance: a decimal, or nothing.
+var balanceForm = regexp.MustCompile(`^(-?\d{1,12}(\.\d{1,6})?)?$`)
+
+// CheckBalance returns [ErrInvalidBalance] when text is neither empty nor a
+// decimal with at most 12 digits before the point and 6 after it.
+func CheckBalance(text string) error {
+	if !balanceForm.MatchString(text) {
+		return fmt.Errorf("%w: %q", ErrInvalidBalance, text)
+	}
+
+	return nil
+}
+
 // Token is one row of the token table.
 type Token struct {
 	// ID is the identifier the driver presents.
@@ -142,4 +158,21 @@ type Token struct {
 	// groupIdToken in OCPP 2.0.1 and 2.1. Tokens of one group can stop each
 	// other's transactions. Empty means no group.
 	GroupID ID
+	// Account is what the CSMS knows about the driver. Only OCPP 2.1 uses it.
+	Account Account
+}
+
+// Account is what the CSMS knows about the driver of a token. The zero value is
+// a driver without a prepaid card, a tariff or a list of energy transfers.
+type Account struct {
+	// Balance is the money on a prepaid card, as a decimal, or empty when the
+	// token is no prepaid card (OCPP 2.1 use case C17).
+	Balance string
+	// Tariff is the TariffType of the driver in the JSON of the spec, or empty
+	// (use case I08).
+	Tariff string
+	// EnergyTransfer holds the energy transfers that the driver may use
+	// (EnergyTransferModeEnumType), separated by commas, or empty when the CSMS
+	// has no list (use case Q01).
+	EnergyTransfer string
 }

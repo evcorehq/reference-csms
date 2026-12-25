@@ -29,6 +29,7 @@ type settingsCase struct {
 	want settings
 }
 
+//nolint:funlen // a table
 func settingsCases() []settingsCase {
 	return []settingsCase{
 		{
@@ -42,6 +43,10 @@ func settingsCases() []settingsCase {
 				StationCACertFile:        "",
 				StationCAKeyFile:         "",
 				PricePerKWh:              "",
+				V2GCACertFile:            "",
+				V2GCAKeyFile:             "",
+				PublicURL:                "",
+				WebPaymentSecret:         "",
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
@@ -55,6 +60,10 @@ func settingsCases() []settingsCase {
 				envStationCACertFile:        "ca.pem",
 				envStationCAKeyFile:         "ca.key",
 				envPricePerKWh:              "0.25",
+				envV2GCACertFile:            "v2g.pem",
+				envV2GCAKeyFile:             "v2g.key",
+				envPublicURL:                "https://csms.example.com",
+				envWebPaymentSecret:         "secret",
 			},
 			want: settings{
 				DatabaseURL:              testURL,
@@ -64,6 +73,10 @@ func settingsCases() []settingsCase {
 				StationCACertFile:        "ca.pem",
 				StationCAKeyFile:         "ca.key",
 				PricePerKWh:              "0.25",
+				V2GCACertFile:            "v2g.pem",
+				V2GCAKeyFile:             "v2g.key",
+				PublicURL:                "https://csms.example.com",
+				WebPaymentSecret:         "secret",
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
@@ -81,6 +94,10 @@ func settingsCases() []settingsCase {
 				StationCACertFile:        "",
 				StationCAKeyFile:         "",
 				PricePerKWh:              "",
+				V2GCACertFile:            "",
+				V2GCAKeyFile:             "",
+				PublicURL:                "",
+				WebPaymentSecret:         "",
 				LogLevel:                 slog.LevelDebug,
 			},
 		},
@@ -123,17 +140,22 @@ func TestReadSettingsBadLogLevel(t *testing.T) {
 }
 
 // A certificate without its key, or the other way round, cannot sign.
-func TestReadSettingsHalfStationCA(t *testing.T) {
+func TestReadSettingsHalfCA(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{envStationCACertFile, envStationCAKeyFile} {
+	for name, want := range map[string]error{
+		envStationCACertFile: errHalfStationCA,
+		envStationCAKeyFile:  errHalfStationCA,
+		envV2GCACertFile:     errHalfV2GCA,
+		envV2GCAKeyFile:      errHalfV2GCA,
+	} {
 		_, err := readSettings(env(map[string]string{
 			envDatabaseURL: testURL,
 			name:           "file.pem",
 		}))
-		if !errors.Is(err, errHalfStationCA) {
+		if !errors.Is(err, want) {
 			t.Errorf("only %s: error = %v, want %v",
-				name, err, errHalfStationCA)
+				name, err, want)
 		}
 	}
 }

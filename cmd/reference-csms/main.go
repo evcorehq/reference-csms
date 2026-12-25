@@ -33,14 +33,34 @@
 //	                   Authority, which signs the new certificates of the
 //	                   Charge Points. Without them every
 //	                   SignCertificate.req is Rejected.
+//	OCPP_PRICE_PER_KWH Optional. The price of one kWh with taxes, such as
+//	                   0.25, for the total cost in OCPP 2.0.1 and 2.1.
+//	OCPP_V2G_CA_CERT_FILE, OCPP_V2G_CA_KEY_FILE
+//	                   Optional, both or neither. PEM files with the
+//	                   certificate and the private key of a test V2G root or
+//	                   sub CA (ISO 15118). It signs the V2G certificates of
+//	                   the stations of OCPP 2.1, and the contract certificates
+//	                   of the EVs must be below it. Without them each one of
+//	                   the two is refused.
+//	OCPP_PUBLIC_URL    Optional. The address where a driver reaches the HTTP
+//	                   API, such as https://csms.example.com. It starts the
+//	                   address of a receipt in OCPP 2.1. Without it a
+//	                   station gets no address.
+//	OCPP_WEB_PAYMENT_SECRET
+//	                   Optional. The shared secret of the QR codes of the
+//	                   stations of OCPP 2.1 (WebPaymentsCtrlr.SharedSecret).
+//	                   Without it no QR code is valid.
 //	OCPP_LOG_LEVEL     Optional. debug, info (the default), warn or error.
 //
 // At start it runs the migrations, opens its tables, and serves two things:
 //
 //   - An HTTP API with the token API of package
 //     github.com/evcorehq/reference-csms/tokenapi, the boot answers of
-//     package github.com/evcorehq/reference-csms/bootapi and the operator
-//     commands of package github.com/evcorehq/reference-csms/commandapi.
+//     package github.com/evcorehq/reference-csms/bootapi, the operator
+//     commands of package github.com/evcorehq/reference-csms/commandapi, the
+//     transaction limits of package
+//     github.com/evcorehq/reference-csms/chargingapi and the payments of
+//     package github.com/evcorehq/reference-csms/paymentapi.
 //   - The Decider services of OCPP 1.6, 2.0.1 and 2.1, of the packages
 //     github.com/evcorehq/reference-csms/decider/ocpp16,
 //     github.com/evcorehq/reference-csms/decider/ocpp201 and
@@ -53,6 +73,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"database/sql"
 	"fmt"
 	"io"
@@ -73,13 +94,18 @@ import (
 	data21 "github.com/evcorehq/ocppapi/ocpp21/data"
 	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/bootapi"
+	"github.com/evcorehq/reference-csms/charging"
+	"github.com/evcorehq/reference-csms/chargingapi"
 	"github.com/evcorehq/reference-csms/commandapi"
+	"github.com/evcorehq/reference-csms/contract"
 	"github.com/evcorehq/reference-csms/cost"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/decider/ocpp16"
 	"github.com/evcorehq/reference-csms/decider/ocpp201"
 	"github.com/evcorehq/reference-csms/decider/ocpp21"
 	"github.com/evcorehq/reference-csms/engineapi"
+	"github.com/evcorehq/reference-csms/payment"
+	"github.com/evcorehq/reference-csms/paymentapi"
 	"github.com/evcorehq/reference-csms/postgres"
 	"github.com/evcorehq/reference-csms/renewal"
 	"github.com/evcorehq/reference-csms/token"
@@ -179,17 +205,39 @@ func runWith(
 	}
 	defer stopSigners()
 
+	// The commands go through sessions, which learns from their answers.
+	sessions, stopSessions := startSessions(ctx, logger, engine)
+	defer stopSessions()
+
+	payments := payment.New(sessions, sessions, settings.PublicURL)
+
 	tokens := postgres.NewTokenStore(conn)
 	boots := postgres.NewBootStore(conn)
 	answers := decider.New(tokens, boots)
 
 	services, err := listen(
 		ctx, settings,
-		apiHandler(tokens, boots, engine),
+		apiHandler(apis{
+			tokens:   tokens,
+			boots:    boots,
+			engine:   sessions,
+			charging: sessions,
+			payments: paymentapi.NewHandler(
+				payments, settings.WebPaymentSecret,
+			),
+		}),
 		deciders{
 			ocpp16:  ocpp16.NewServer(answers, signers.ocpp16),
 			ocpp201: ocpp201.NewServer(answers, costs.ocpp201, signers.ocpp201),
-			ocpp21:  ocpp21.NewServer(answers, costs.ocpp21, signers.ocpp21),
+			ocpp21: ocpp21.NewServer(answers, ocpp21.Services{
+				Costs:        costs.ocpp21,
+				Signer:       signers.ocpp21,
+				V2GSigner:    signers.v2g,
+				Sessions:     sessions,
+				Payments:     payments,
+				Certificates: contract.NewChecker(signers.contractRoots),
+				Contracts:    contract.NewOffers(),
+			}),
 		},
 	)
 	if err != nil {
@@ -230,50 +278,112 @@ func newCosts(
 	}, nil
 }
 
+// startSessions starts the sending of the charging profiles, and returns the
+// function that stops it.
+func startSessions(
+	ctx context.Context,
+	logger *slog.Logger,
+	engine grpc.ClientConnInterface,
+) (*charging.Sessions, func()) {
+	sessions := charging.New(engine)
+	ctx, cancel := context.WithCancel(ctx)
+
+	var running sync.WaitGroup
+
+	running.Go(func() {
+		sessions.Run(ctx, func(stationID string, err error) {
+			if err != nil {
+				logger.WarnContext(ctx, "charging profile not set",
+					slog.String("station", stationID),
+					slog.Any("error", err))
+			}
+		})
+	})
+
+	return sessions, func() {
+		cancel()
+		running.Wait()
+	}
+}
+
 // signers holds what gets the Certificate Signing Requests of each OCPP version
-// signed. All are nil when there is no Certificate Authority.
+// signed. Those of a Certificate Authority that is not set are nil.
 type signers struct {
 	ocpp16  ocpp16.Signer
 	ocpp201 ocpp201.Signer
 	ocpp21  ocpp21.Signer
+	// v2g is for the V2G certificates of OCPP 2.1.
+	v2g ocpp21.Signer
+	// contractRoots holds the V2G Certificate Authority.
+	contractRoots *x509.CertPool
 }
 
 // startSigners starts the renewal of the certificates of the stations, and
-// returns the function that stops it. Without a Certificate Authority in the
-// settings there is no signer.
+// returns the function that stops it.
 func startSigners(
 	ctx context.Context,
 	logger *slog.Logger,
 	settings settings,
 	engine grpc.ClientConnInterface,
 ) (signers, func(), error) {
-	if settings.StationCACertFile == "" {
-		return signers{ocpp16: nil, ocpp201: nil, ocpp21: nil}, func() {}, nil
+	//nolint:exhaustruct_v5 // each one is nil until its authority is set
+	built := signers{}
+	renewers := []*renewal.Renewer{}
+	commands21 := command21.NewCommandServiceClient(engine)
+
+	if settings.StationCACertFile != "" {
+		authority, err := renewal.LoadAuthority(
+			settings.StationCACertFile, settings.StationCAKeyFile,
+		)
+		if err != nil {
+			return signers{}, nil, err //nolint:wrapcheck // it names the file
+		}
+
+		stations := admin.NewAdministrationServiceClient(engine)
+		renewer16 := renewal.New(authority, stations,
+			renewal.OCPP16(command16.NewCommandServiceClient(engine)))
+		renewer201 := renewal.New(authority, stations,
+			renewal.OCPP201(command201.NewCommandServiceClient(engine)))
+		renewer21 := renewal.New(
+			authority, stations, renewal.OCPP21(commands21),
+		)
+
+		built.ocpp16 = renewer16
+		built.ocpp201 = renewer201
+		built.ocpp21 = renewer21
+		renewers = append(renewers, renewer16, renewer201, renewer21)
 	}
 
-	authority, err := renewal.LoadAuthority(
-		settings.StationCACertFile, settings.StationCAKeyFile,
-	)
-	if err != nil {
-		//nolint:wrapcheck // the error names the file
-		return signers{ocpp16: nil, ocpp201: nil, ocpp21: nil}, nil, err
+	if settings.V2GCACertFile != "" {
+		authority, err := renewal.LoadAuthority(
+			settings.V2GCACertFile, settings.V2GCAKeyFile,
+		)
+		if err != nil {
+			return signers{}, nil, err //nolint:wrapcheck // it names the file
+		}
+
+		renewer := renewal.NewV2G(authority, renewal.V2G21(commands21))
+
+		built.v2g = renewer
+		built.contractRoots = authority.Roots()
+
+		renewers = append(renewers, renewer)
 	}
 
-	stations := admin.NewAdministrationServiceClient(engine)
-	renewer16 := renewal.New(authority, stations,
-		renewal.OCPP16(command16.NewCommandServiceClient(engine)))
-	renewer201 := renewal.New(authority, stations,
-		renewal.OCPP201(command201.NewCommandServiceClient(engine)))
-	renewer21 := renewal.New(authority, stations,
-		renewal.OCPP21(command21.NewCommandServiceClient(engine)))
+	return built, runRenewers(ctx, logger, renewers), nil
+}
 
+// runRenewers runs the renewers until the function that it returns is called.
+func runRenewers(
+	ctx context.Context,
+	logger *slog.Logger,
+	renewers []*renewal.Renewer,
+) func() {
 	ctx, cancel := context.WithCancel(ctx)
 
 	var running sync.WaitGroup
 
-	for _, renewer := range []*renewal.Renewer{
-		renewer16, renewer201, renewer21,
-	} {
+	for _, renewer := range renewers {
 		running.Go(func() {
 			renewer.Run(ctx, func(stationID string, err error) {
 				reportRenewal(ctx, logger, stationID, err)
@@ -281,12 +391,10 @@ func startSigners(
 		})
 	}
 
-	return signers{
-		ocpp16: renewer16, ocpp201: renewer201, ocpp21: renewer21,
-	}, func() {
+	return func() {
 		cancel()
 		running.Wait()
-	}, nil
+	}
 }
 
 // reportRenewal logs the end of a renewal.
@@ -341,20 +449,31 @@ func listen(
 	}, nil
 }
 
-// apiHandler returns the HTTP API: the token API under /tokens, and the boot
-// answers and the operator commands under /stations. Any other path goes to the
-// token API, which answers 404 in JSON.
-func apiHandler(
-	tokens token.Store,
-	boots boot.Store,
-	engine grpc.ClientConnInterface,
-) http.Handler {
-	tokenHandler := tokenapi.NewHandler(tokens)
+// apis holds what the HTTP API serves.
+type apis struct {
+	tokens   token.Store
+	boots    boot.Store
+	engine   grpc.ClientConnInterface
+	charging chargingapi.Sessions
+	payments http.Handler
+}
+
+// apiHandler returns the HTTP API: the token API under /tokens, the boot
+// answers, the operator commands, the transaction limits and the payments under
+// /stations, and the pages for a driver. Any other path goes to the token API,
+// which answers 404 in JSON.
+func apiHandler(served apis) http.Handler {
+	chargingHandler := chargingapi.NewHandler(served.charging)
 
 	mux := http.NewServeMux()
-	mux.Handle("/", tokenHandler)
-	mux.Handle(bootapi.Path, bootapi.NewHandler(boots))
-	mux.Handle("/stations/", commandapi.NewHandler(engine))
+	mux.Handle("/", tokenapi.NewHandler(served.tokens))
+	mux.Handle(bootapi.Path, bootapi.NewHandler(served.boots))
+	mux.Handle("/stations/", commandapi.NewHandler(served.engine))
+	mux.Handle(chargingapi.LimitPath, chargingHandler)
+	mux.Handle(chargingapi.ProfilesPath, chargingHandler)
+	mux.Handle(paymentapi.TerminalPath, served.payments)
+	mux.Handle(paymentapi.WebPath, served.payments)
+	mux.Handle(paymentapi.ReceiptPath, served.payments)
 
 	return mux
 }

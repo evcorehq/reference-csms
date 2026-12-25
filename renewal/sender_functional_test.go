@@ -40,8 +40,6 @@ func (c *commands201) CertificateSigned(
 
 // The Charging Station gets the chain with the certificateType
 // ChargingStationCertificate (A02.FR.14), and its status is the answer.
-//
-//nolint:revive // the generated names are long
 func TestOCPP201(t *testing.T) {
 	t.Parallel()
 

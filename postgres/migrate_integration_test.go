@@ -28,7 +28,7 @@ const (
 	// okVersion is the version of okFile.
 	okVersion = 1
 	// lastVersion is the version of the last real migration.
-	lastVersion = 2
+	lastVersion = 3
 	// okFile is a migration that works.
 	okFile = "migrations/0001_ok.up.sql"
 	// okScript creates one table.

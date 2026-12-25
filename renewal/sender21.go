@@ -27,12 +27,28 @@ const (
 			CertificateSignedStatusEnumType_CERTIFICATE_SIGNED_STATUS_ENUM_TYPE_ACCEPTED
 	stationCertificate21 = types.
 				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
+	v2gCertificate21 = types.
+				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
 )
 
 // OCPP21 returns the Sender for the Charging Stations of OCPP 2.1. It sets
 // the certificateType to ChargingStationCertificate (A02.FR.14), and sends
 // the requestId of the request (A02.FR.25).
 func OCPP21(commands Commands21) Sender {
+	return sender21(commands, stationCertificate21)
+}
+
+// V2G21 is [OCPP21] for the V2G certificates of the Charging Stations. It sets
+// the certificateType to V2GCertificate.
+func V2G21(commands Commands21) Sender {
+	return sender21(commands, v2gCertificate21)
+}
+
+// sender21 returns the Sender for one certificateType.
+func sender21(
+	commands Commands21,
+	use types.CertificateSigningUseEnumType,
+) Sender {
 	return func(
 		ctx context.Context, stationID, chain string, requestID *int32,
 	) (bool, error) {
@@ -40,7 +56,7 @@ func OCPP21(commands Commands21) Sender {
 			ctx, &command.CertificateSignedRequest{
 				StationId:        stationID,
 				CertificateChain: chain,
-				CertificateType:  stationCertificate21,
+				CertificateType:  use,
 				RequestId:        requestID,
 				CustomData:       nil,
 			},
