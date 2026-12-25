@@ -55,10 +55,10 @@ with the section names of Conventional Changelog. The project follows
 - The new packages `chargingapi` and `paymentapi` add routes to the HTTP API:
   the limit of a transaction, the charging profiles switch, the call of a
   payment terminal, the page behind a QR code and the receipts.
-- `renewal.NewV2G` and `renewal.V2G21` renew the V2G certificates of the
-  stations, with the new settings `OCPP_V2G_CA_CERT_FILE` and
-  `OCPP_V2G_CA_KEY_FILE`. `OCPP_PUBLIC_URL` and `OCPP_WEB_PAYMENT_SECRET` are
-  new too.
+- `renewal.NewV2G`, `renewal.V2G21` and `renewal.V2G20For21` renew the V2G
+  certificates of the stations, also the ones of ISO 15118-20, with
+  the new settings `OCPP_V2G_CA_CERT_FILE` and `OCPP_V2G_CA_KEY_FILE`.
+  `OCPP_PUBLIC_URL` and `OCPP_WEB_PAYMENT_SECRET` are new too.
 - The HTTP API reads a body of up to 64 KiB. It refuses the number of an
   enumeration value, which the spec does not have.
 - The terminal UI shows each CALL that the engine refused, with the errorCode

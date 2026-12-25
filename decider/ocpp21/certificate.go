@@ -49,7 +49,7 @@ func (s *Server) signer(use types.CertificateSigningUseEnumType) Signer {
 	case types.CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE:
 		return s.services.V2GSigner
 	case types.CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G20_CERTIFICATE:
-		fallthrough
+		return s.services.V2G20Signer
 	default:
 		return nil
 	}

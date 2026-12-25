@@ -29,6 +29,8 @@ const (
 				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
 	v2gCertificate21 = types.
 				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
+	v2g20Certificate21 = types.
+				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G20_CERTIFICATE
 )
 
 // OCPP21 returns the Sender for the Charging Stations of OCPP 2.1. It sets
@@ -42,6 +44,12 @@ func OCPP21(commands Commands21) Sender {
 // the certificateType to V2GCertificate.
 func V2G21(commands Commands21) Sender {
 	return sender21(commands, v2gCertificate21)
+}
+
+// V2G20For21 is [V2G21] for the V2G certificates of ISO 15118-20. It sets the
+// certificateType to V2G20Certificate.
+func V2G20For21(commands Commands21) Sender {
+	return sender21(commands, v2g20Certificate21)
 }
 
 // sender21 returns the Sender for one certificateType.

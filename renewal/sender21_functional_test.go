@@ -55,6 +55,8 @@ func TestOCPP21(t *testing.T) {
 				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
 		forV2G = types.
 			CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
+		forV2G20 = types.
+				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G20_CERTIFICATE
 		chain = "CHAIN"
 	)
 
@@ -71,6 +73,7 @@ func TestOCPP21(t *testing.T) {
 		{renewal.OCPP21, nil, forStation, rejected, false},
 		{renewal.OCPP21, errEngine, forStation, accepted, false},
 		{renewal.V2G21, nil, forV2G, accepted, true},
+		{renewal.V2G20For21, nil, forV2G20, accepted, true},
 	} {
 		commands := &commands21{err: test.err, got: nil, status: test.status}
 

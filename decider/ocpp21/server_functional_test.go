@@ -347,8 +347,8 @@ func (s signer) SignRequest(
 }
 
 // A SignCertificateRequest that the signer accepts is Accepted (A02.FR.11). Any
-// other one is Rejected (A02.FR.12). A V2GCertificate has its own signer, and a
-// V2G20Certificate has none.
+// other one is Rejected (A02.FR.12). A V2GCertificate and a V2G20Certificate
+// have a signer of their own.
 func TestSignCertificate(t *testing.T) {
 	t.Parallel()
 
@@ -364,13 +364,17 @@ func TestSignCertificate(t *testing.T) {
 				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
 		rejected = types.
 				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
-		good = "good"
-		v2g  = "v2g"
+		good  = "good"
+		v2g   = "v2g"
+		v2g20 = "v2g20"
 	)
 
 	server := ocpp21.NewServer(
 		decider.New(new(token.MemoryStore), new(boot.MemoryStore)),
-		ocpp21.Services{Signer: signer(good), V2GSigner: signer(v2g)},
+		ocpp21.Services{
+			Signer: signer(good), V2GSigner: signer(v2g),
+			V2G20Signer: signer(v2g20),
+		},
 	)
 
 	for _, test := range []struct {
@@ -382,7 +386,8 @@ func TestSignCertificate(t *testing.T) {
 		{good, omitted, accepted},
 		{good, forV2G, rejected},
 		{v2g, forV2G, accepted},
-		{good, forV2G20, rejected},
+		{v2g, forV2G20, rejected},
+		{v2g20, forV2G20, accepted},
 		{"bad", forStation, rejected},
 	} {
 		request := new(messages.SignCertificateRequest)

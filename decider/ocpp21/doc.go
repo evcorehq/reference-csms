@@ -26,8 +26,8 @@
 //   - NotifySettlement: the address of the receipt, when the CSMS gives it
 //     (C21.FR.03).
 //   - SignCertificate: Accepted when package renewal accepts the request
-//     (A02.FR.11). Without a Certificate Authority, and for a
-//     V2G20Certificate, Rejected (A02.FR.12).
+//     (A02.FR.11). Without a Certificate Authority for the certificateType,
+//     Rejected (A02.FR.12).
 //   - GetCertificateStatus: the OCSP response (M06.FR.03).
 //   - Get15118EVCertificate: a contract for the EV (M01 and M02).
 //   - DataTransfer: UnknownVendorId, because the reference CSMS implements no

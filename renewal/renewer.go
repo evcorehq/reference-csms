@@ -65,7 +65,8 @@ func New(
 // NewV2G returns a Renewer for the V2G certificates of the stations, which they
 // show to an EV (ISO 15118). authority is a V2G root or one of its sub CAs. The
 // Renewer does not check the subject of a request, because the engine does not
-// have the one of a V2G certificate. Use the Sender [V2G21].
+// have the one of a V2G certificate. Use the Sender [V2G21] or
+// [V2G20For21].
 func NewV2G(authority *Authority, send Sender) *Renewer {
 	return &Renewer{
 		authority: authority,

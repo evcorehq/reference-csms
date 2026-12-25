@@ -62,7 +62,8 @@ func TestStartSigners(t *testing.T) {
 	//nolint:exhaustruct_v5 // startSigners reads the files only
 	none, stop, err := startSigners(t.Context(), logger, settings{}, nil)
 	if none.ocpp16 != nil || none.ocpp201 != nil || none.ocpp21 != nil ||
-		none.v2g != nil || none.contractRoots != nil || err != nil {
+		none.v2g != nil || none.v2g20 != nil ||
+		none.contractRoots != nil || err != nil {
 		t.Errorf("no files: signers %v, error %v; want neither", none, err)
 	}
 
@@ -103,7 +104,7 @@ func TestStartSigners_Authorities(t *testing.T) {
 	stop()
 
 	if built.ocpp16 == nil || built.ocpp201 == nil || built.ocpp21 == nil ||
-		built.v2g == nil || built.contractRoots == nil {
+		built.v2g == nil || built.v2g20 == nil || built.contractRoots == nil {
 		t.Errorf("signers = %v; want all of them", built)
 	}
 }
