@@ -82,7 +82,7 @@ func (*failingBoots) Get(context.Context, string) (boot.Answer, error) {
 // failingServer returns a Server whose stores fail.
 func failingServer() *ocpp201.Server {
 	return ocpp201.NewServer(
-		decider.New(new(failingTokens), new(failingBoots)),
+		decider.New(new(failingTokens), new(failingBoots)), nil, nil,
 	)
 }
 
@@ -105,7 +105,9 @@ func newServer(t *testing.T) *ocpp201.Server {
 		}
 	}
 
-	return ocpp201.NewServer(decider.New(&tokens, new(boot.MemoryStore)))
+	return ocpp201.NewServer(
+		decider.New(&tokens, new(boot.MemoryStore)), nil, nil,
+	)
 }
 
 // idToken returns an IdTokenType.
@@ -235,7 +237,9 @@ func TestBootNotification(t *testing.T) {
 	const interval = 5
 
 	boots := new(boot.MemoryStore)
-	server := ocpp201.NewServer(decider.New(new(token.MemoryStore), boots))
+	server := ocpp201.NewServer(
+		decider.New(new(token.MemoryStore), boots), nil, nil,
+	)
 	request := new(apidecider.BootNotificationRequest)
 	request.StationId = stationID
 
@@ -256,6 +260,120 @@ func TestBootNotification(t *testing.T) {
 	_, err := failingServer().BootNotification(t.Context(), request)
 	if status.Code(err) != codes.Unavailable {
 		t.Errorf("BootNotification error = %v; want Unavailable", err)
+	}
+}
+
+// knownCost is a Costs that knows one cost, or none when it is empty.
+type knownCost string
+
+func (c knownCost) TotalCost(
+	_ context.Context, station string, _ *messages.TransactionEventRequest,
+) (string, bool) {
+	return string(c), c != "" && station == stationID
+}
+
+// The event that ends a transaction gets the total cost when it is known
+// (I03.FR.02). Another event gets none.
+func TestTransactionEvent_TotalCost(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ended = types.
+			TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_ENDED
+		updated = types.
+			TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_UPDATED
+		total = "1.25"
+	)
+
+	dec := decider.New(new(token.MemoryStore), new(boot.MemoryStore))
+
+	for _, test := range []struct {
+		costs     ocpp201.Costs
+		want      string
+		eventType types.TransactionEventEnumType
+	}{
+		{knownCost(total), total, ended},
+		{knownCost(total), "", updated},
+		{knownCost(""), "", ended},
+		{nil, "", ended},
+	} {
+		request := new(messages.TransactionEventRequest)
+		request.EventType = test.eventType
+
+		answer, err := ocpp201.NewServer(dec, test.costs, nil).TransactionEvent(
+			t.Context(), &apidecider.TransactionEventRequest{
+				StationId: stationID, Request: request,
+			},
+		)
+
+		got := answer.GetResponse()
+		if err != nil || got.GetTotalCost() != test.want ||
+			(got.TotalCost != nil) != (test.want != "") {
+			t.Errorf("%v with %v: %v, %v; want totalCost %q",
+				test.eventType, test.costs, got, err, test.want)
+		}
+	}
+}
+
+// signer is a Signer that accepts one csr.
+type signer string
+
+func (s signer) SignCertificate(_ context.Context, station, csr string) error {
+	if station != stationID || csr != string(s) {
+		return errStore
+	}
+
+	return nil
+}
+
+// A SignCertificateRequest that the signer accepts is Accepted (A02.FR.11).
+// Any other one, and one for a V2GCertificate, is Rejected (A02.FR.12).
+//
+//nolint:revive // the generated names are long
+func TestSignCertificate(t *testing.T) {
+	t.Parallel()
+
+	const (
+		forStation = types.
+				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
+		forV2G = types.
+			CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
+		omitted  = types.CertificateSigningUseEnumType(0)
+		accepted = types.
+				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
+		rejected = types.
+				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
+		good = "good"
+	)
+
+	server := ocpp201.NewServer(
+		decider.New(new(token.MemoryStore), new(boot.MemoryStore)),
+		nil, signer(good),
+	)
+
+	for _, test := range []struct {
+		csr  string
+		use  types.CertificateSigningUseEnumType
+		want types.GenericStatusEnumType
+	}{
+		{good, forStation, accepted},
+		{good, omitted, accepted},
+		{good, forV2G, rejected},
+		{"bad", forStation, rejected},
+	} {
+		request := new(messages.SignCertificateRequest)
+		request.Csr = test.csr
+		request.CertificateType = test.use
+
+		answer, err := server.SignCertificate(
+			t.Context(), &apidecider.SignCertificateRequest{
+				StationId: stationID, Request: request,
+			},
+		)
+		if err != nil || answer.GetResponse().GetStatus() != test.want {
+			t.Errorf("SignCertificate(%q, %v) = %v, %v; want %v",
+				test.csr, test.use, answer, err, test.want)
+		}
 	}
 }
 

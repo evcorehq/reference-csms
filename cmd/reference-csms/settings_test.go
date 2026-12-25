@@ -41,11 +41,12 @@ func settingsCases() []settingsCase {
 				EngineAPI:                engineConfig("localhost:8080"),
 				StationCACertFile:        "",
 				StationCAKeyFile:         "",
+				PricePerKWh:              "",
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
 		{
-			name: "addresses and files",
+			name: "addresses, files and price",
 			env: map[string]string{
 				envDatabaseURL:              testURL,
 				envOperatorAPIListenAddress: "127.0.0.1:9081",
@@ -53,6 +54,7 @@ func settingsCases() []settingsCase {
 				engineapi.EnvAddress:        "engine:8080",
 				envStationCACertFile:        "ca.pem",
 				envStationCAKeyFile:         "ca.key",
+				envPricePerKWh:              "0.25",
 			},
 			want: settings{
 				DatabaseURL:              testURL,
@@ -61,6 +63,7 @@ func settingsCases() []settingsCase {
 				EngineAPI:                engineConfig("engine:8080"),
 				StationCACertFile:        "ca.pem",
 				StationCAKeyFile:         "ca.key",
+				PricePerKWh:              "0.25",
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
@@ -77,6 +80,7 @@ func settingsCases() []settingsCase {
 				EngineAPI:                engineConfig("localhost:8080"),
 				StationCACertFile:        "",
 				StationCAKeyFile:         "",
+				PricePerKWh:              "",
 				LogLevel:                 slog.LevelDebug,
 			},
 		},

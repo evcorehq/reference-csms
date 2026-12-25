@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocppapi/admin"
-	"github.com/evcorehq/ocppapi/ocpp16/command"
 	"google.golang.org/grpc"
 )
 
@@ -16,7 +15,7 @@ import (
 // next one is refused (A02.FR.12).
 const maxWaiting = 64
 
-// errRejected reports a Charge Point that refused its new certificate
+// errRejected reports a station that refused its new certificate
 // (A02.FR.07).
 var errRejected = errors.New("renewal: the station rejected the certificate")
 
@@ -30,41 +29,32 @@ type Stations interface {
 	) (*admin.GetStationResponse, error)
 }
 
-// Commands sends a signed certificate to a Charge Point. The client of the
-// Command API of the engine is one.
-type Commands interface {
-	CertificateSigned(
-		ctx context.Context,
-		request *command.CertificateSignedRequest,
-		options ...grpc.CallOption,
-	) (*command.CertificateSignedResponse, error)
-}
-
 // accepted is a request that waits for its signature.
 type accepted struct {
 	request   *x509.CertificateRequest
 	stationID string
 }
 
-// Renewer renews the certificates of Charge Points. Build it with [New]. It is
-// safe for concurrent use.
+// Renewer renews the certificates of the stations of one OCPP version. Build it
+// with [New]. It is safe for concurrent use.
 type Renewer struct {
 	authority *Authority
 	stations  Stations
-	commands  Commands
+	send      Sender
 	waiting   chan accepted
 }
 
-// New returns a Renewer that has authority sign the requests.
+// New returns a Renewer that has authority sign the requests, and sends the
+// certificates with send: [OCPP16] or [OCPP201].
 func New(
 	authority *Authority,
 	stations Stations,
-	commands Commands,
+	send Sender,
 ) *Renewer {
 	return &Renewer{
 		authority: authority,
 		stations:  stations,
-		commands:  commands,
+		send:      send,
 		waiting:   make(chan accepted, maxWaiting),
 	}
 }
@@ -129,23 +119,14 @@ func (r *Renewer) renew(ctx context.Context, next accepted) error {
 		return err
 	}
 
-	answer, err := r.commands.CertificateSigned(
-		ctx, &command.CertificateSignedRequest{
-			StationId:        next.stationID,
-			CertificateChain: chain,
-		},
-	)
+	accepted, err := r.send(ctx, next.stationID, chain)
 	if err != nil {
 		return fmt.Errorf("renewal: send certificate: %w", err)
 	}
 
-	if answer.GetStatus() != signedAccepted {
+	if !accepted {
 		return errRejected
 	}
 
 	return nil
 }
-
-// signedAccepted is the status Accepted of CertificateSigned.conf.
-const signedAccepted = command.
-	CertificateSignedStatusEnumType_CERTIFICATE_SIGNED_STATUS_ENUM_TYPE_ACCEPTED

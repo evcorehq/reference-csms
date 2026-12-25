@@ -48,6 +48,22 @@ const bootRejected = types.
 const unknownVendorID = types.
 	DataTransferStatusEnumType_DATA_TRANSFER_STATUS_ENUM_TYPE_UNKNOWN_VENDOR_ID
 
+const signAccepted = types.
+	GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
+
+const signRejected = types.
+	GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
+
+// ended is the eventType of the last event of a transaction.
+const ended = types.
+	TransactionEventEnumType_TRANSACTION_EVENT_ENUM_TYPE_ENDED
+
+// v2gCertificate is the certificateType for ISO 15118.
+//
+//nolint:revive // the generated name is long
+const v2gCertificate = types.
+	CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
+
 // Server is the DeciderService of OCPP 2.0.1 on a [decider.Decider]. Build it
 // with [NewServer] and register it with
 // apidecider.RegisterDeciderServiceServer. It is safe for concurrent use when
@@ -56,16 +72,44 @@ type Server struct {
 	apidecider.UnimplementedDeciderServiceServer
 
 	decider *decider.Decider
+	costs   Costs
+	signer  Signer
+}
+
+// Costs gives the total cost of a transaction. A cost.Calculator is one.
+type Costs interface {
+	// TotalCost returns the total cost of the transaction that ended ends,
+	// as a decimal. It returns false when the cost is not known.
+	TotalCost(
+		ctx context.Context,
+		stationID string,
+		ended *messages.TransactionEventRequest,
+	) (string, bool)
+}
+
+// Signer gets the Certificate Signing Requests of the Charging Stations
+// signed. A renewal.Renewer is one.
+type Signer interface {
+	// SignCertificate accepts the csr. An error rejects it.
+	SignCertificate(ctx context.Context, stationID, csr string) error
 }
 
 var _ apidecider.DeciderServiceServer = (*Server)(nil)
 
-// NewServer returns a Server that answers from dec.
-func NewServer(dec *decider.Decider) *Server {
+// NewServer returns a Server that answers from dec, gives the total cost from
+// costs, and gets the Certificate Signing Requests signed by signer. A nil
+// costs knows no cost, and a nil signer rejects every request.
+func NewServer(
+	dec *decider.Decider,
+	costs Costs,
+	signer Signer,
+) *Server {
 	return &Server{
 		UnimplementedDeciderServiceServer: apidecider.
 			UnimplementedDeciderServiceServer{},
 		decider: dec,
+		costs:   costs,
+		signer:  signer,
 	}
 }
 
@@ -119,7 +163,8 @@ func (s *Server) Authorize(
 }
 
 // TransactionEvent answers the idTokenInfo of the idToken, when the event has
-// one (E01.FR.12).
+// one (E01.FR.12), and the totalCost when the event ends the transaction and
+// the cost is known (I03.FR.02).
 func (s *Server) TransactionEvent(
 	ctx context.Context,
 	request *apidecider.TransactionEventRequest,
@@ -133,6 +178,15 @@ func (s *Server) TransactionEvent(
 		}
 
 		answer.IdTokenInfo = info
+	}
+
+	if s.costs != nil && request.GetRequest().GetEventType() == ended {
+		total, isKnown := s.costs.TotalCost(
+			ctx, request.GetStationId(), request.GetRequest(),
+		)
+		if isKnown {
+			answer.TotalCost = &total
+		}
 	}
 
 	return &apidecider.TransactionEventResponse{Response: answer}, nil
@@ -150,15 +204,27 @@ func (*Server) DataTransfer(
 	return &apidecider.DataTransferResponse{Response: answer}, nil
 }
 
-// SignCertificate answers Rejected: this CSMS cannot process the request
-// (A02.FR.12).
-func (*Server) SignCertificate(
-	context.Context,
-	*apidecider.SignCertificateRequest,
+// SignCertificate answers Accepted when the signer accepts the request
+// (A02.FR.11), and Rejected otherwise (A02.FR.12). It rejects a request for a
+// V2GCertificate, because this CSMS does not serve ISO 15118.
+func (s *Server) SignCertificate(
+	ctx context.Context,
+	request *apidecider.SignCertificateRequest,
 ) (*apidecider.SignCertificateResponse, error) {
 	answer := new(messages.SignCertificateResponse)
-	answer.Status = types.
-		GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
+	answer.Status = signRejected
+
+	sign := request.GetRequest()
+	if s.signer == nil || sign.GetCertificateType() == v2gCertificate {
+		return &apidecider.SignCertificateResponse{Response: answer}, nil
+	}
+
+	err := s.signer.SignCertificate(
+		ctx, request.GetStationId(), sign.GetCsr(),
+	)
+	if err == nil {
+		answer.Status = signAccepted
+	}
 
 	return &apidecider.SignCertificateResponse{Response: answer}, nil
 }

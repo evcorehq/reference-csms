@@ -1,13 +1,18 @@
-// Package renewal renews the certificates of Charge Points: it answers the
+// Package renewal renews the certificates of stations: it answers the
 // Certificate Signing Requests that they send, and has a Certificate
-// Authority of its own sign them (OCPP 1.6 Security Whitepaper, use cases A02
-// and A03).
+// Authority of its own sign them (OCPP 1.6 Security Whitepaper and OCPP 2.0.1
+// Part 2, use cases A02 and A03).
+//
+// The two versions have the same rules. A [Renewer] serves the stations of one
+// version, and its [Sender] sends the CertificateSigned of that version. The
+// text below uses the words of OCPP 1.6.
 //
 // A renewal has four steps:
 //
 //  1. An operator sends ExtendedTriggerMessage with SignChargePointCertificate
 //     to the Charge Point (package commandapi), or the Charge Point finds that
-//     its certificate ends soon.
+//     its certificate ends soon. In OCPP 2.0.1 the operator sends
+//     TriggerMessage with SignChargingStationCertificate.
 //  2. The Charge Point sends SignCertificate, and the engine asks this CSMS.
 //     [Renewer.SignCertificate] checks the request and accepts it.
 //  3. [Renewer.Run] signs the request with the [Authority], and sends the

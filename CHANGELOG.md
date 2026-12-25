@@ -10,6 +10,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `decider/ocpp201.NewServer` takes a `Costs`, which gives the total cost of a
+  transaction, and a `Signer`. Pass nil for a cost that is not known, and to
+  reject the Certificate Signing Requests.
+- `renewal.New` takes a `Sender`: `renewal.OCPP16` or `renewal.OCPP201` of the
+  engine's Command API. `renewal.Commands` is now `renewal.Commands16`.
 - `decider.New` takes a `boot.Store` too, and `Decider.Authorize` returns the
   `token.Token`, not only its status.
 - `token.Token` and `tokenapi.Token` have a `GroupID`.
@@ -33,6 +38,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The total cost of a transaction of OCPP 2.0.1 goes to the station when the
+  transaction ends (I03.FR.02). The new package `cost` gives it, with the price
+  in `OCPP_PRICE_PER_KWH`.
+- `commandapi` sends a list that is longer than the `ItemsPerMessage` of a
+  Charging Station of OCPP 2.0.1 as several requests (N06.FR.04).
+- The certificates of Charging Stations of OCPP 2.0.1 are renewed too (use cases
+  A02 and A03).
 - OCPP 2.0.1. The new package `decider/ocpp201` serves its Decider API next to
   the one of OCPP 1.6, and `commandapi` sends its operations to a station
   whose last connection used it.
