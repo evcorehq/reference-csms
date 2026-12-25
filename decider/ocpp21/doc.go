@@ -10,7 +10,7 @@
 //     group of the idToken in the token table. An idToken the table does not
 //     hold is Unknown. An idToken of type NoAuthorization (C02.FR.02) or
 //     DirectPayment (C18.FR.05) is Accepted. A prepaid card without money is
-//     NoCredit (C17.FR.01). A TransactionEvent without an idToken gets no
+//     NoCredit (C17.FR.02). A TransactionEvent without an idToken gets no
 //     idTokenInfo.
 //   - Authorize: the certificateStatus of a contract certificate (C07), and the
 //     tariff (I08.FR.01) and the energy transfers (Q01.FR.01) of the driver.

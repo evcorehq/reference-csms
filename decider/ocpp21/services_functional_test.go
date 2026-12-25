@@ -179,8 +179,8 @@ func authorize(
 }
 
 // The answer has the tariff of the driver (I08.FR.01) and the energy transfers
-// (Q01.FR.01). A prepaid card is not for the cache of the station (C17.FR.02),
-// and without money it is NoCredit (C17.FR.01).
+// (Q01.FR.01). A prepaid card is not for the cache of the station (C17.FR.01),
+// and without money it is NoCredit (C17.FR.02).
 func TestAuthorize_Account(t *testing.T) {
 	t.Parallel()
 
@@ -190,7 +190,8 @@ func TestAuthorize_Account(t *testing.T) {
 		IdToken: idToken(prepaid, rfid),
 	})
 	if got.GetIdTokenInfo().GetStatus() != tokenAccepted ||
-		got.GetIdTokenInfo().GetCacheExpiryDateTime() == nil ||
+		got.GetIdTokenInfo().GetCacheExpiryDateTime().GetSeconds() == 0 ||
+		got.GetIdTokenInfo().GetCacheExpiryDateTime().GetNanos() != 0 ||
 		got.GetTariff().GetTariffId() != "T1" ||
 		len(got.GetAllowedEnergyTransfer()) != 1 ||
 		got.GetAllowedEnergyTransfer()[0] != acBPT {

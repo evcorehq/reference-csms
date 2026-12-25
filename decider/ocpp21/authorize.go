@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"time"
 
 	apidecider "github.com/evcorehq/ocppapi/ocpp21/decider"
 	"github.com/evcorehq/ocppapi/ocpp21/messages"
@@ -314,7 +315,7 @@ func setCredit(info *types.IdTokenInfoType, balance string) {
 		return
 	}
 
-	info.CacheExpiryDateTime = timestamppb.Now()
+	info.CacheExpiryDateTime = timestamppb.New(time.Now().Truncate(time.Second))
 
 	if info.GetStatus() == tokenAccepted && money.Sign() != positive {
 		info.Status = tokenNoCredit

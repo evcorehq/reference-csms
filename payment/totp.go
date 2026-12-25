@@ -23,6 +23,9 @@ const base62 = "0123456789abcdefghijklmnopqrstuvwxyz" +
 // offsetMask takes the offset out of the last byte of the hash.
 const offsetMask = 0x0F
 
+// lastByte is the place of the last byte, from the end.
+const lastByte = 1
+
 // intervalBytes is the length of the time interval in the hash.
 const intervalBytes = 8
 
@@ -39,7 +42,7 @@ func TOTP(secret string, moment time.Time) string {
 	_, _ = hash.Write(text)
 	sum := hash.Sum(nil)
 
-	offset := int(sum[len(sum)-1] & offsetMask)
+	offset := int(sum[len(sum)-lastByte] & offsetMask)
 	password := make([]byte, TOTPLength)
 
 	for index := range password {

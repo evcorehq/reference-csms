@@ -22,6 +22,8 @@ const (
 	stationID = "CS001"
 	// evsePath is the start of the web page of EVSE 1.
 	evsePath = "/pay/CS001/1/"
+	// version1 is the end of the page: the version of the password.
+	version1 = "/1"
 	terminal = "/stations/CS001/payments"
 )
 
@@ -172,8 +174,8 @@ func TestScan_Invalid(t *testing.T) {
 	//nolint:gosec // these are paths
 	for name, target := range map[string]string{
 		"password":   "/pay/CS001/1/00000000/1",
-		"no station": "/pay/1/" + password + "/1",
-		"evse":       "/pay/CS001/x/" + password + "/1",
+		"no station": "/pay/1/" + password + version1,
+		"evse":       "/pay/CS001/x/" + password + version1,
 		"version":    evsePath + password + "/2",
 		"time":       evsePath + password + "/1?maxtime=x",
 		"energy":     evsePath + password + "/1?maxenergy=-1",
@@ -190,7 +192,7 @@ func TestScan_Invalid(t *testing.T) {
 	}
 
 	code, _ := serve(t, paymentapi.NewHandler(new(payments), ""),
-		http.MethodGet, evsePath+payment.TOTP("", time.Now())+"/1", "")
+		http.MethodGet, evsePath+payment.TOTP("", time.Now())+version1, "")
 	if code != http.StatusNotFound {
 		t.Errorf("page without a secret = %d; want 404", code)
 	}
@@ -201,7 +203,7 @@ func TestAuthorize_Failure(t *testing.T) {
 
 	handler := paymentapi.NewHandler(&payments{err: errStation}, secret)
 	_, body := serve(t, handler, http.MethodGet,
-		evsePath+payment.TOTP(secret, time.Now())+"/1", "")
+		evsePath+payment.TOTP(secret, time.Now())+version1, "")
 	form := action.FindStringSubmatch(body)
 
 	code, _ := serve(t, handler, http.MethodPost, form[1], "")
