@@ -5,6 +5,7 @@ package tui
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -16,6 +17,7 @@ const (
 	getConfiguration = "GetConfiguration"
 	reserveNow       = "ReserveNow"
 	sendLocalList    = "SendLocalList"
+	clearProfile     = "ClearChargingProfile"
 	integer          = "integer"
 )
 
@@ -36,16 +38,19 @@ func operationOf(t *testing.T, name string) protoreflect.MethodDescriptor {
 	return nil
 }
 
-func TestPayload(t *testing.T) {
-	t.Parallel()
+// profile stands for a ChargingProfile.
+const profile = `{"stackLevel":0}`
 
-	const profile = `{"stackLevel":0}`
+// payloadCase is what the user enters for an operation, and the payload.
+type payloadCase struct {
+	operation string
+	texts     []string
+	want      string
+}
 
-	tests := []struct {
-		operation string
-		texts     []string
-		want      string
-	}{
+// payloadCases returns the cases of [TestPayload].
+func payloadCases() []payloadCase {
+	return []payloadCase{
 		{"ClearCache", nil, `{}`},
 		{"Reset", []string{"Soft"}, `{"type":"Soft"}`},
 		{
@@ -74,6 +79,17 @@ func TestPayload(t *testing.T) {
 				`"localAuthorizationList":[{"idTag":"CARD-2"}],` +
 				`"updateType":"Full"}`,
 		},
+		{clearProfile, nil, `{}`},
+		{
+			clearProfile,
+			[]string{"", "0", "TxProfile", ""},
+			`{"connectorId":0,"chargingProfilePurpose":"TxProfile"}`,
+		},
+		{
+			"SetChargingProfile",
+			[]string{"1", profile},
+			`{"connectorId":1,"csChargingProfiles":` + profile + `}`,
+		},
 		{"UnlockConnector", nil, `{"connectorId":null}`},
 		{
 			"ChangeConfiguration",
@@ -81,8 +97,12 @@ func TestPayload(t *testing.T) {
 			`{"key":"Key","value":""}`,
 		},
 	}
+}
 
-	for _, test := range tests {
+func TestPayload(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range payloadCases() {
 		all := parameters(operationOf(t, test.operation))
 		for index, text := range test.texts {
 			all[index].text = text
@@ -120,7 +140,13 @@ func TestHint(t *testing.T) {
 			oneOf, integer, optionalInteger, optionalInteger,
 			"JSON object",
 		},
-		getConfiguration: {"a comma between items, optional"},
+		clearProfile: {
+			optionalInteger, optionalInteger, "one of, optional",
+			optionalInteger,
+		},
+		"GetCompositeSchedule": {integer, integer, "one of, optional"},
+		"SetChargingProfile":   {integer, "JSON object"},
+		getConfiguration:       {"a comma between items, optional"},
 	}
 
 	for name, want := range tests {
@@ -132,6 +158,25 @@ func TestHint(t *testing.T) {
 				)
 			}
 		}
+	}
+}
+
+// The first option of an optional enumeration leaves the field out.
+func TestOptions(t *testing.T) {
+	t.Parallel()
+
+	purpose := parameters(operationOf(t, clearProfile))[2].options()
+	want := []string{
+		"", "ChargePointMaxProfile", "TxDefaultProfile", "TxProfile",
+	}
+
+	if !slices.Equal(purpose, want) {
+		t.Errorf("options = %q, want %q", purpose, want)
+	}
+
+	reset := parameters(operationOf(t, "Reset"))[0].options()
+	if slices.Contains(reset, "") {
+		t.Errorf("options of a required field = %q, want no empty one", reset)
 	}
 }
 

@@ -192,8 +192,13 @@ func (m *Model) formField(each *parameter) huh.Field {
 		m.colors.faint.Render(each.hint())
 
 	if names := each.options(); len(names) > 0 {
+		options := huh.NewOptions(names...)
+		if names[0] == "" {
+			options[0].Key = "(not set)"
+		}
+
 		return huh.NewSelect[string]().Title(title).
-			Options(huh.NewOptions(names...)...).Value(&each.text)
+			Options(options...).Value(&each.text)
 	}
 
 	return huh.NewInput().Title(title).Prompt("").

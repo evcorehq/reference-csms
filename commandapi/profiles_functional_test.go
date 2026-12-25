@@ -187,6 +187,67 @@ func exchanges() map[string]exchange {
 	}
 }
 
+// smartChargingExchanges holds the operations of the Smart Charging profile
+// (OCPP 1.6, sections 5.5, 5.7 and 5.16). A decimal is a number in the spec
+// and text in the Command API.
+func smartChargingExchanges() map[string]exchange {
+	return map[string]exchange{
+		"ClearChargingProfile": {
+			req: `{"connectorId":0,` +
+				`"chargingProfilePurpose":"ChargePointMaxProfile"}`,
+			protoReq: `"connectorId":0,"chargingProfilePurpose":` +
+				`"CHARGING_PROFILE_PURPOSE_TYPE_CHARGE_POINT_MAX_PROFILE"`,
+			protoConf: `{"status":"CLEAR_CHARGING_PROFILE_STATUS_UNKNOWN"}`,
+			conf:      `{"status":"Unknown"}`,
+		},
+		"GetCompositeSchedule": {
+			req: `{"connectorId":1,"duration":300,"chargingRateUnit":"A"}`,
+			protoReq: `"connectorId":1,"duration":300,` +
+				`"chargingRateUnit":"CHARGING_RATE_UNIT_TYPE_A"`,
+			protoConf: `{"status":"GET_COMPOSITE_SCHEDULE_STATUS_ACCEPTED",` +
+				`"connectorId":1,"scheduleStart":"2026-12-25T10:00:00Z",` +
+				`"chargingSchedule":{"chargingRateUnit":` +
+				`"CHARGING_RATE_UNIT_TYPE_A","minChargingRate":"6.1",` +
+				`"chargingSchedulePeriod":[{"startPeriod":0,"limit":"8"}]}}`,
+			conf: `{"chargingSchedule":{"chargingRateUnit":"A",` +
+				`"chargingSchedulePeriod":[{"limit":8,"startPeriod":0}],` +
+				`"minChargingRate":6.1},"connectorId":1,` +
+				`"scheduleStart":"2026-12-25T10:00:00Z",` +
+				`"status":"Accepted"}`,
+		},
+		"SetChargingProfile": {
+			req: `{"connectorId":1,"csChargingProfiles":{` +
+				`"chargingProfileId":7,"stackLevel":0,` +
+				`"chargingProfilePurpose":"TxDefaultProfile",` +
+				`"chargingProfileKind":"Relative","chargingSchedule":{` +
+				`"chargingRateUnit":"A","chargingSchedulePeriod":[` +
+				`{"startPeriod":0,"limit":16.5}]}}}`,
+			protoReq: `"connectorId":1,"csChargingProfiles":{` +
+				`"chargingProfileId":7,"stackLevel":0,` +
+				`"chargingProfilePurpose":` +
+				`"CHARGING_PROFILE_PURPOSE_TYPE_TX_DEFAULT_PROFILE",` +
+				`"chargingProfileKind":` +
+				`"CHARGING_PROFILE_KIND_TYPE_RELATIVE",` +
+				`"chargingSchedule":{"chargingRateUnit":` +
+				`"CHARGING_RATE_UNIT_TYPE_A","chargingSchedulePeriod":[` +
+				`{"startPeriod":0,"limit":"16.5"}]}}`,
+			protoConf: `{"status":"CHARGING_PROFILE_STATUS_NOT_SUPPORTED"}`,
+			conf:      `{"status":"NotSupported"}`,
+		},
+	}
+}
+
+func TestSmartChargingOperations(t *testing.T) {
+	t.Parallel()
+
+	for action, want := range smartChargingExchanges() {
+		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+			checkExchange(t, action, want)
+		})
+	}
+}
+
 // Each operation passes its .req to the engine's RPC of the same name, and
 // its .conf comes back as the spec writes it.
 func TestOtherProfiles(t *testing.T) {
