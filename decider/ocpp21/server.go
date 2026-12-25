@@ -100,6 +100,8 @@ type Services struct {
 	Signer Signer
 	// V2GSigner is the Signer for a V2GCertificate.
 	V2GSigner Signer
+	// V2G20Signer is the Signer for a V2G20Certificate (ISO 15118-20).
+	V2G20Signer Signer
 	// Sessions holds the running transactions. Without it a transaction has no
 	// limit, and an EV gets no charging profile.
 	Sessions Sessions

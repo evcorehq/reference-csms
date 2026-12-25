@@ -233,6 +233,7 @@ func runWith(
 				Costs:        costs.ocpp21,
 				Signer:       signers.ocpp21,
 				V2GSigner:    signers.v2g,
+				V2G20Signer:  signers.v2g20,
 				Sessions:     sessions,
 				Payments:     payments,
 				Certificates: contract.NewChecker(signers.contractRoots),
@@ -314,6 +315,8 @@ type signers struct {
 	ocpp21  ocpp21.Signer
 	// v2g is for the V2G certificates of OCPP 2.1.
 	v2g ocpp21.Signer
+	// v2g20 is for the ones of ISO 15118-20.
+	v2g20 ocpp21.Signer
 	// contractRoots holds the V2G Certificate Authority.
 	contractRoots *x509.CertPool
 }
@@ -363,11 +366,15 @@ func startSigners(
 		}
 
 		renewer := renewal.NewV2G(authority, renewal.V2G21(commands21))
+		renewer20 := renewal.NewV2G(
+			authority, renewal.V2G20For21(commands21),
+		)
 
 		built.v2g = renewer
+		built.v2g20 = renewer20
 		built.contractRoots = authority.Roots()
 
-		renewers = append(renewers, renewer)
+		renewers = append(renewers, renewer, renewer20)
 	}
 
 	return built, runRenewers(ctx, logger, renewers), nil
