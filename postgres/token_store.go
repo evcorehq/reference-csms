@@ -42,14 +42,15 @@ func (s *TokenStore) Get(
 		return token.Token{}, fmt.Errorf("postgres: get token: %w", err)
 	}
 
-	return fromRow(row.ID, row.Status)
+	return fromRow(row.ID, row.Status, row.GroupID)
 }
 
 // Put adds tok, or replaces the token with the same ID, ignoring case.
 func (s *TokenStore) Put(ctx context.Context, tok token.Token) error {
 	err := s.queries.PutToken(ctx, gen.PutTokenParams{
-		ID:     tok.ID.String(),
-		Status: tok.Status.String(),
+		ID:      tok.ID.String(),
+		Status:  tok.Status.String(),
+		GroupID: tok.GroupID.String(),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: put token: %w", err)
@@ -82,7 +83,7 @@ func (s *TokenStore) List(ctx context.Context) ([]token.Token, error) {
 
 	tokens := make([]token.Token, len(rows))
 	for index, row := range rows {
-		tokens[index], err = fromRow(row.ID, row.Status)
+		tokens[index], err = fromRow(row.ID, row.Status, row.GroupID)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +95,7 @@ func (s *TokenStore) List(ctx context.Context) ([]token.Token, error) {
 // fromRow builds a token from a row. The table's CHECK constraints keep
 // rows valid, so an error here means the data was changed outside this
 // package.
-func fromRow(id, status string) (token.Token, error) {
+func fromRow(id, status, groupID string) (token.Token, error) {
 	tokenID, err := token.NewID(id)
 	if err != nil {
 		return token.Token{}, fmt.Errorf("postgres: token row: %w", err)
@@ -105,5 +106,8 @@ func fromRow(id, status string) (token.Token, error) {
 		return token.Token{}, fmt.Errorf("postgres: token row: %w", err)
 	}
 
-	return token.Token{ID: tokenID, Status: tokenStatus}, nil
+	// The CHECK of group_id is the rule of token.NewID.
+	return token.Token{
+		ID: tokenID, Status: tokenStatus, GroupID: token.ID(groupID),
+	}, nil
 }

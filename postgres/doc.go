@@ -8,8 +8,8 @@
 // [Migrate] creates and updates the tables. It runs the embedded
 // migrations (files NNNN_name.up.sql) in version order, each once, with
 // golang-migrate, and keeps the version in reference_csms.migration.
-// [TokenStore] is the
-// [token.Store] on the table reference_csms.token.
+// [TokenStore] is the [token.Store] on the table reference_csms.token, and
+// [BootStore] is the [boot.Store] on the table reference_csms.boot_answer.
 //
 // All SQL is written by hand: the queries in the queries directory, the
 // schema in the migrations directory. sqlc generates the Go code of package

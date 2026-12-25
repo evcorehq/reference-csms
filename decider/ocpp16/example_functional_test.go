@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
+	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/decider/ocpp16"
 	"github.com/evcorehq/reference-csms/token"
@@ -20,11 +21,11 @@ func ExampleServer_Authorize() {
 
 	var tokens token.MemoryStore
 
-	_ = tokens.Put(
-		ctx, token.Token{ID: "04A2B3C4", Status: token.StatusAccepted},
-	)
+	_ = tokens.Put(ctx, token.Token{
+		ID: "04A2B3C4", Status: token.StatusAccepted, GroupID: "",
+	})
 
-	server := ocpp16.NewServer(decider.New(&tokens), nil)
+	server := ocpp16.NewServer(decider.New(&tokens, new(boot.MemoryStore)), nil)
 
 	for _, idTag := range []string{"04a2b3c4", "FFFFFFFF"} {
 		answer, err := server.Authorize(ctx, &apidecider.AuthorizeRequest{

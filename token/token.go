@@ -138,4 +138,8 @@ type Token struct {
 	ID ID
 	// Status is the authorization status the CSMS answers for ID.
 	Status Status
+	// GroupID is the group of the token: parentIdTag in OCPP 1.6,
+	// groupIdToken in OCPP 2.0.1 and 2.1. Tokens of one group can stop each
+	// other's transactions. Empty means no group.
+	GroupID ID
 }

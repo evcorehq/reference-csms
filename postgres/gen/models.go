@@ -4,8 +4,19 @@
 
 package gen
 
+import (
+	"database/sql"
+)
+
+type ReferenceCsmsBootAnswer struct {
+	StationKey      string
+	Status          string
+	IntervalSeconds int32
+}
+
 type ReferenceCsmsToken struct {
-	ID     string
-	IDKey  string
-	Status string
+	ID      string
+	IDKey   string
+	Status  string
+	GroupID sql.NullString
 }

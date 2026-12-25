@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/token"
 )
@@ -16,12 +17,14 @@ func ExampleDecider_Authorize() {
 
 	var tokens token.MemoryStore
 
-	_ = tokens.Put(ctx, token.Token{ID: "CARD-1", Status: token.StatusBlocked})
+	_ = tokens.Put(ctx, token.Token{
+		ID: "CARD-1", Status: token.StatusBlocked, GroupID: "",
+	})
 
-	d := decider.New(&tokens)
+	d := decider.New(&tokens, new(boot.MemoryStore))
 
-	status, err := d.Authorize(ctx, "CARD-1")
-	fmt.Println(status, err)
+	found, err := d.Authorize(ctx, "CARD-1")
+	fmt.Println(found.Status, err)
 
 	_, err = d.Authorize(ctx, "CARD-2")
 	fmt.Println(errors.Is(err, decider.ErrUnknownToken))

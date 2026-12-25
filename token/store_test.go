@@ -36,7 +36,9 @@ func TestMemoryStoreConcurrent(t *testing.T) {
 			tokenID := token.ID(fmt.Sprintf("id-%d", worker))
 			_ = store.Put(
 				ctx,
-				token.Token{ID: tokenID, Status: token.StatusAccepted},
+				token.Token{
+					ID: tokenID, Status: token.StatusAccepted, GroupID: "",
+				},
 			)
 			_, _ = store.Get(ctx, tokenID)
 			_, _ = store.List(ctx)

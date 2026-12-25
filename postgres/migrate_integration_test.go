@@ -25,8 +25,10 @@ const (
 	runs = 2
 	// runners is how many programs start at once.
 	runners = 8
-	// okVersion is the version of okFile and of the first real migration.
+	// okVersion is the version of okFile.
 	okVersion = 1
+	// lastVersion is the version of the last real migration.
+	lastVersion = 2
 	// okFile is a migration that works.
 	okFile = "migrations/0001_ok.up.sql"
 	// okScript creates one table.
@@ -66,8 +68,9 @@ func TestMigrate(t *testing.T) {
 		}
 	}
 
-	if got := versionOf(t, conn); got != clean() {
-		t.Errorf("version %+v, want %+v", got, clean())
+	want := version{number: lastVersion, dirty: false}
+	if got := versionOf(t, conn); got != want {
+		t.Errorf("version %+v, want %+v", got, want)
 	}
 }
 
@@ -75,12 +78,6 @@ func TestMigrate(t *testing.T) {
 type version struct {
 	number int
 	dirty  bool
-}
-
-// clean is the version once the first migration, the only one of these
-// tests, is applied.
-func clean() version {
-	return version{number: okVersion, dirty: false}
 }
 
 func versionOf(t *testing.T, conn *sql.DB) version {

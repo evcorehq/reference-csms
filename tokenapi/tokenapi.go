@@ -1,18 +1,12 @@
 package tokenapi
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 
+	"github.com/evcorehq/reference-csms/internal/httpjson"
 	"github.com/evcorehq/reference-csms/token"
 )
-
-// maxBodyBytes is the largest request body the API reads. A PUT body holds
-// one status, so 1 KiB is far more than it needs.
-const maxBodyBytes = 1 << 10
 
 // Token is a token as the API reads and writes it in JSON.
 type Token struct {
@@ -21,16 +15,14 @@ type Token struct {
 	// Status is the authorization status: Accepted, Blocked, Expired or
 	// Invalid.
 	Status string `json:"status"`
+	// GroupID is the group of the token, or empty.
+	GroupID string `json:"groupId,omitempty"`
 }
 
 // putBody is the body of PUT /tokens/{id}.
 type putBody struct {
-	Status string `json:"status"`
-}
-
-// errorBody is the body of every refused request.
-type errorBody struct {
-	Error string `json:"error"`
+	Status  string `json:"status"`
+	GroupID string `json:"groupId"`
 }
 
 // The messages of the errors the API writes itself.
@@ -38,7 +30,6 @@ const (
 	msgStoreFailed = "token store failed"
 	msgNotFound    = "token not found"
 	msgNoRoute     = "no such route"
-	msgNotAllowed  = "method not allowed"
 )
 
 // handler serves the routes of the token API on one token.Store.
@@ -58,27 +49,19 @@ func NewHandler(tokens token.Store) http.Handler {
 	mux.HandleFunc("DELETE /tokens/{id}", routes.remove)
 	// The patterns with no method catch the methods a route does not
 	// have, and "/" every other path, so those answers are JSON too.
-	mux.Handle("/tokens", notAllowed("GET, HEAD"))
-	mux.Handle("/tokens/{id}", notAllowed("DELETE, GET, HEAD, PUT"))
+	mux.Handle("/tokens", httpjson.NotAllowed("GET, HEAD"))
+	mux.Handle("/tokens/{id}", httpjson.NotAllowed("DELETE, GET, HEAD, PUT"))
 	mux.HandleFunc("/", func(writer http.ResponseWriter, _ *http.Request) {
-		writeError(writer, http.StatusNotFound, msgNoRoute)
+		httpjson.Error(writer, http.StatusNotFound, msgNoRoute)
 	})
 
 	return mux
 }
 
-// notAllowed answers 405 with the methods of the route in allow.
-func notAllowed(allow string) http.HandlerFunc {
-	return func(writer http.ResponseWriter, _ *http.Request) {
-		writer.Header().Set("Allow", allow)
-		writeError(writer, http.StatusMethodNotAllowed, msgNotAllowed)
-	}
-}
-
 func (h handler) list(writer http.ResponseWriter, request *http.Request) {
 	tokens, err := h.tokens.List(request.Context())
 	if err != nil {
-		writeError(writer, http.StatusInternalServerError, msgStoreFailed)
+		httpjson.Error(writer, http.StatusInternalServerError, msgStoreFailed)
 
 		return
 	}
@@ -88,7 +71,7 @@ func (h handler) list(writer http.ResponseWriter, request *http.Request) {
 		body = append(body, fromToken(tok))
 	}
 
-	writeJSON(writer, http.StatusOK, body)
+	httpjson.Write(writer, http.StatusOK, body)
 }
 
 func (h handler) get(writer http.ResponseWriter, request *http.Request) {
@@ -102,7 +85,7 @@ func (h handler) get(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, fromToken(found))
+	httpjson.Write(writer, http.StatusOK, fromToken(found))
 }
 
 func (h handler) put(writer http.ResponseWriter, request *http.Request) {
@@ -111,21 +94,17 @@ func (h handler) put(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	var body putBody
-
-	status, statusOK := readStatus(writer, request, &body)
-	if !statusOK {
+	tok, bodyOK := readToken(writer, request, tokenID)
+	if !bodyOK {
 		return
 	}
-
-	tok := token.Token{ID: tokenID, Status: status}
 
 	err := h.tokens.Put(request.Context(), tok)
 	if !h.storeOK(writer, err) {
 		return
 	}
 
-	writeJSON(writer, http.StatusOK, fromToken(tok))
+	httpjson.Write(writer, http.StatusOK, fromToken(tok))
 }
 
 func (h handler) remove(writer http.ResponseWriter, request *http.Request) {
@@ -149,9 +128,9 @@ func (handler) storeOK(writer http.ResponseWriter, err error) bool {
 	case err == nil:
 		return true
 	case errors.Is(err, token.ErrNotFound):
-		writeError(writer, http.StatusNotFound, msgNotFound)
+		httpjson.Error(writer, http.StatusNotFound, msgNotFound)
 	default:
-		writeError(writer, http.StatusInternalServerError, msgStoreFailed)
+		httpjson.Error(writer, http.StatusInternalServerError, msgStoreFailed)
 	}
 
 	return false
@@ -165,7 +144,7 @@ func pathID(
 ) (token.ID, bool) {
 	tokenID, err := token.NewID(request.PathValue("id"))
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, err.Error())
+		httpjson.Error(writer, http.StatusBadRequest, err.Error())
 
 		return "", false
 	}
@@ -173,86 +152,45 @@ func pathID(
 	return tokenID, true
 }
 
-// readStatus decodes the body of a PUT into body and returns its status.
-// On a bad body it writes 400 or 413 and returns false.
-func readStatus(
+// readToken returns the token of a PUT. On a bad body it writes 400 or 413 and
+// returns false.
+func readToken(
 	writer http.ResponseWriter,
 	request *http.Request,
-	body *putBody,
-) (token.Status, bool) {
-	err := decodeBody(writer, request, body)
-	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-		writeError(writer, http.StatusRequestEntityTooLarge, err.Error())
-
-		return "", false
-	}
-
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, err.Error())
-
-		return "", false
-	}
-
-	status, err := token.NewStatus(body.Status)
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, err.Error())
-
-		return "", false
-	}
-
-	return status, true
-}
-
-// decodeBody decodes the request body into body. The body must hold one
-// JSON object with no unknown member and nothing after it, in at most
-// maxBodyBytes.
-func decodeBody(
-	writer http.ResponseWriter,
-	request *http.Request,
-	body *putBody,
-) error {
-	decoder := json.NewDecoder(
-		http.MaxBytesReader(writer, request.Body, maxBodyBytes),
+	tokenID token.ID,
+) (token.Token, bool) {
+	var (
+		body putBody
+		tok  token.Token
 	)
-	decoder.DisallowUnknownFields()
 
-	err := decoder.Decode(body)
+	if !httpjson.Read(writer, request, &body) {
+		return tok, false
+	}
+
+	var statusErr, groupErr error
+
+	tok.ID = tokenID
+	tok.Status, statusErr = token.NewStatus(body.Status)
+
+	if body.GroupID != "" {
+		tok.GroupID, groupErr = token.NewID(body.GroupID)
+	}
+
+	err := errors.Join(statusErr, groupErr)
 	if err != nil {
-		return fmt.Errorf("body: %w", err)
+		httpjson.Error(writer, http.StatusBadRequest, err.Error())
+
+		return tok, false
 	}
 
-	_, err = decoder.Token()
-	if errors.Is(err, io.EOF) {
-		return nil
-	}
-
-	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-		return fmt.Errorf("body: %w", err)
-	}
-
-	return errTrailingData
+	return tok, true
 }
-
-// errTrailingData reports a body with more than one JSON value.
-var errTrailingData = errors.New("body: data after the JSON object")
 
 func fromToken(tok token.Token) Token {
-	return Token{ID: tok.ID.String(), Status: tok.Status.String()}
-}
-
-func writeError(writer http.ResponseWriter, code int, message string) {
-	writeJSON(writer, code, errorBody{Error: message})
-}
-
-// writeJSON writes body as the JSON answer with the status code. The
-// types it writes, Token, []Token and errorBody, always encode.
-func writeJSON[Body Token | []Token | errorBody](
-	writer http.ResponseWriter,
-	code int,
-	body Body,
-) {
-	writer.Header().Set("Content-Type", "application/json")
-	writer.WriteHeader(code)
-	// The client may be gone; the API has nobody to report that to.
-	_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // see above
+	return Token{
+		ID:      tok.ID.String(),
+		Status:  tok.Status.String(),
+		GroupID: tok.GroupID.String(),
+	}
 }

@@ -15,8 +15,10 @@ import (
 
 	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
+	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/decider/ocpp16"
+	"github.com/evcorehq/reference-csms/decider/ocpp201"
 	"github.com/evcorehq/reference-csms/token"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -97,9 +99,11 @@ func TestServeStopsOnCancel(t *testing.T) {
 
 	var tokens token.MemoryStore
 
-	_ = tokens.Put(
-		t.Context(), token.Token{ID: "CARD-1", Status: token.StatusBlocked},
-	)
+	_ = tokens.Put(t.Context(), token.Token{
+		ID: "CARD-1", Status: token.StatusBlocked, GroupID: "",
+	})
+
+	answers := decider.New(&tokens, new(boot.MemoryStore))
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -114,10 +118,10 @@ func TestServeStopsOnCancel(t *testing.T) {
 	go func() {
 		done <- serve(ctx, logger,
 			httpService(ctx, "api", apiListener, http.NotFoundHandler()),
-			deciderService(
-				deciderListener,
-				ocpp16.NewServer(decider.New(&tokens), nil),
-			),
+			deciderService(deciderListener, deciders{
+				ocpp16:  ocpp16.NewServer(answers, nil),
+				ocpp201: ocpp201.NewServer(answers),
+			}),
 		)
 	}()
 

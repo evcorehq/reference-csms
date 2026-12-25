@@ -27,19 +27,21 @@ func Run(t *testing.T, store token.Store) {
 
 	checkEmpty(ctx, t, store)
 	put(ctx, t, store,
-		token.Token{ID: idB, Status: token.StatusBlocked},
-		token.Token{ID: idA, Status: token.StatusAccepted},
-		token.Token{ID: idC, Status: token.StatusExpired},
+		token.Token{ID: idB, Status: token.StatusBlocked, GroupID: ""},
+		token.Token{ID: idA, Status: token.StatusAccepted, GroupID: ""},
+		token.Token{ID: idC, Status: token.StatusExpired, GroupID: idA},
 	)
 	checkGetIgnoresCase(ctx, t, store)
 
 	// Put with the same ID in another case replaces the token and keeps the
 	// new case.
-	put(ctx, t, store, token.Token{ID: "B", Status: token.StatusInvalid})
+	put(ctx, t, store, token.Token{
+		ID: "B", Status: token.StatusInvalid, GroupID: idC,
+	})
 	checkList(ctx, t, store, []token.Token{
-		{ID: idA, Status: token.StatusAccepted},
-		{ID: "B", Status: token.StatusInvalid},
-		{ID: idC, Status: token.StatusExpired},
+		{ID: idA, Status: token.StatusAccepted, GroupID: ""},
+		{ID: "B", Status: token.StatusInvalid, GroupID: idC},
+		{ID: idC, Status: token.StatusExpired, GroupID: idA},
 	})
 	checkDelete(ctx, t, store)
 }
@@ -92,7 +94,7 @@ func checkGetIgnoresCase(ctx context.Context, t *testing.T, store token.Store) {
 		t.Fatalf("Get(a) error = %v", err)
 	}
 
-	want := token.Token{ID: idA, Status: token.StatusAccepted}
+	want := token.Token{ID: idA, Status: token.StatusAccepted, GroupID: ""}
 	if got != want {
 		t.Errorf("Get(a) = %v, want %v", got, want)
 	}

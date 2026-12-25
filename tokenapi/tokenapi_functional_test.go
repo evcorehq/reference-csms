@@ -22,7 +22,8 @@ const (
 	emptyJSON  = `{}`
 	pathCard   = "/tokens/card-1"
 	accepted   = `{"status":"Accepted"}`
-	notFound   = `{"error":"token not found"}` + "\n"
+	newline    = "\n"
+	notFound   = `{"error":"token not found"}` + newline
 )
 
 var errStore = errors.New("store down at db.internal:5432")
@@ -75,7 +76,7 @@ func call(t *testing.T, handler http.Handler, req request) (int, string) {
 
 // tokenJSON is the answer that holds one token.
 func tokenJSON(id, status string) string {
-	return `{"id":"` + id + `","status":"` + status + `"}` + "\n"
+	return `{"id":"` + id + `","status":"` + status + `"}` + newline
 }
 
 func TestPutGetListDelete(t *testing.T) {
@@ -96,6 +97,12 @@ func TestPutGetListDelete(t *testing.T) {
 			http.MethodPut, "/tokens/a%2Fb%20c", `{"status":"Blocked"}`,
 			http.StatusOK, tokenJSON("a/b c", "Blocked"),
 		},
+		{
+			http.MethodPut, "/tokens/B", `{"status":"Accepted","groupId":"G"}`,
+			http.StatusOK,
+			`{"id":"B","status":"Accepted","groupId":"G"}` + newline,
+		},
+		{http.MethodDelete, "/tokens/b", "", http.StatusNoContent, ""},
 		// idTag is case insensitive (OCPP 1.6 section 7.28): the PUT
 		// replaces CARD-1 and keeps the new case.
 		{
@@ -109,7 +116,7 @@ func TestPutGetListDelete(t *testing.T) {
 		{
 			http.MethodGet, pathTokens, "", http.StatusOK,
 			`[{"id":"a/b c","status":"Blocked"},` +
-				`{"id":"card-1","status":"Expired"}]` + "\n",
+				`{"id":"card-1","status":"Expired"}]` + newline,
 		},
 		{http.MethodDelete, "/tokens/Card-1", "", http.StatusNoContent, ""},
 		{http.MethodGet, pathCard, "", http.StatusNotFound, notFound},
@@ -150,6 +157,7 @@ func TestRefusedRequests(t *testing.T) {
 		"status unknown":    put(pathA, `{"status":"ConcurrentTx"}`),
 		"status wrong case": put(pathA, `{"status":"accepted"}`),
 		"status missing":    put(pathA, emptyJSON),
+		"group not ASCII":   put(pathA, `{"status":"Accepted","groupId":"é"}`),
 		"body not JSON":     put(pathA, `status=Accepted`),
 		"body empty":        put(pathA, ``),
 		"unknown member":    put(pathA, `{"status":"Accepted","x":true}`),

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/evcorehq/ocppapi/ocpp201/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -16,14 +17,17 @@ import (
 // differ, and this file converts them:
 //
 //   - Enumerations. The spec writes "Hard" or "UnlockFailed"; the proto enum
-//     value is RESET_TYPE_HARD or UNLOCK_STATUS_UNLOCK_FAILED. The spec's
-//     form is the words of the proto name after its prefix, each with an
+//     value is RESET_TYPE_HARD or UNLOCK_STATUS_UNLOCK_FAILED. In OCPP 2.0.1
+//     the option spec_value of the proto value holds the spec's form. In OCPP
+//     1.6 it is the words of the proto name after its prefix, each with an
 //     upper case first letter. Only the hash algorithms, such as SHA256,
 //     stay in upper case. That holds for every enumeration of the operations
-//     of this API; a dotted value such as Energy.Active.Import.Register
+//     of OCPP 1.6; a dotted value such as Energy.Active.Import.Register
 //     would need a table.
-//   - Decimals. The spec writes a decimal as a JSON number; the Command API
-//     keeps it as a string, so no digit is lost.
+//   - Decimals and customData. The spec writes a decimal as a JSON number and
+//     customData as an object; the Command API keeps their JSON text in a
+//     string, so nothing is lost. In OCPP 2.0.1 the option encoding marks
+//     these fields.
 
 // errUnsetEnum reports a .conf with an enumeration field at its proto zero
 // value, which is no spec value.
@@ -49,6 +53,8 @@ const (
 	// zeroValue is the index of the proto zero value of an enum, which is
 	// no spec value.
 	zeroValue = 0
+	// noItems is the length of an empty list.
+	noItems = 0
 	// firstSpecValue is the index of the first spec value of an enum.
 	firstSpecValue = 1
 	// firstLetter is the length of the first letter of a word of an enum
@@ -156,6 +162,12 @@ func toProto(
 			continue
 		}
 
+		if holdsJSON(field) {
+			converted[name] = jsonText(value)
+
+			continue
+		}
+
 		converted[name] = each(value, func(item any) any {
 			return fieldToProto(field, item)
 		})
@@ -197,6 +209,12 @@ func fromProto(
 			continue
 		}
 
+		if omitsUnset(field) && isUnset(field, value) {
+			delete(object, name)
+
+			continue
+		}
+
 		object[name] = each(value, func(item any) any {
 			return fieldFromProto(field, item)
 		})
@@ -209,13 +227,7 @@ func fromProto(
 func fieldFromProto(field protoreflect.FieldDescriptor, value any) any {
 	switch typed := value.(type) {
 	case string:
-		if field.Kind() == protoreflect.EnumKind {
-			return specEnum(field.Enum(), typed)
-		}
-
-		if isDecimal(field) {
-			return json.Number(typed)
-		}
+		return textFromProto(field, typed)
 	case map[string]any:
 		if field.Kind() == protoreflect.MessageKind {
 			return fromProto(field.Message(), typed)
@@ -226,11 +238,75 @@ func fieldFromProto(field protoreflect.FieldDescriptor, value any) any {
 	return value
 }
 
+// textFromProto converts text, a string of protojson, to the spec's form.
+func textFromProto(field protoreflect.FieldDescriptor, text string) any {
+	switch {
+	case field.Kind() == protoreflect.EnumKind:
+		return specEnum(field.Enum(), text)
+	case isDecimal(field) || holdsJSON(field):
+		return json.RawMessage(text)
+	default:
+		return text
+	}
+}
+
+// jsonText returns value, a JSON value of the payload, as text.
+func jsonText(value any) any {
+	text, err := json.Marshal(value)
+	if err != nil {
+		return value
+	}
+
+	return string(text)
+}
+
+// encodingOf returns how a string field of OCPP 2.0.1 holds a value that is no
+// string in the spec.
+func encodingOf(field protoreflect.FieldDescriptor) types.Encoding {
+	encoding, isEncoding := proto.GetExtension(
+		field.Options(), types.E_Encoding,
+	).(types.Encoding)
+	if !isEncoding {
+		return types.Encoding_ENCODING_UNSPECIFIED
+	}
+
+	return encoding
+}
+
+// holdsJSON tells that field holds any JSON value, as text: customData.
+func holdsJSON(field protoreflect.FieldDescriptor) bool {
+	return encodingOf(field) == types.Encoding_ENCODING_JSON
+}
+
+// omitsUnset tells that an empty list or the proto zero value of an enumeration
+// means that the payload has no such member. It holds for OCPP 2.0.1: the spec
+// allows no empty list, and an optional enumeration is not marked in the proto.
+func omitsUnset(field protoreflect.FieldDescriptor) bool {
+	return strings.HasPrefix(
+		string(field.ParentFile().Package()), "ocppapi.ocpp201.",
+	)
+}
+
+// isUnset tells that value, in protojson form, is an empty list or the proto
+// zero value of an enumeration.
+func isUnset(field protoreflect.FieldDescriptor, value any) bool {
+	switch typed := value.(type) {
+	case []any:
+		return len(typed) == noItems
+	case string:
+		return field.Kind() == protoreflect.EnumKind &&
+			typed == string(field.Enum().Values().Get(zeroValue).Name())
+	default:
+		return false
+	}
+}
+
 // isDecimal tells that field holds a decimal of the spec, which the proto
-// carries as text: limit and minChargingRate (OCPP 1.6, sections 7.13 and
-// 7.14).
+// carries as text. In OCPP 1.6 these are limit and minChargingRate (sections
+// 7.13 and 7.14).
 func isDecimal(field protoreflect.FieldDescriptor) bool {
-	return field.Name() == "limit" || field.Name() == "min_charging_rate"
+	return encodingOf(field) == types.Encoding_ENCODING_DECIMAL ||
+		field.Name() == "limit" || field.Name() == "min_charging_rate"
 }
 
 // each applies convert to value, or to each item when value is a list.
@@ -264,11 +340,28 @@ func enumName(enum protoreflect.EnumDescriptor, text string) string {
 	return text
 }
 
+// specValue returns the option spec_value of the enum value name, or "" when it
+// has none.
+func specValue(enum protoreflect.EnumDescriptor, name string) string {
+	value := enum.Values().ByName(protoreflect.Name(name))
+	if value == nil {
+		return ""
+	}
+
+	return fmt.Sprint(proto.GetExtension(value.Options(), types.E_SpecValue))
+}
+
 // specEnum returns the spec's form of the proto enum value name: each word
 // of the name after the prefix, with its first letter in upper case and
 // the rest in lower case. RESET_STATUS_REJECTED is Rejected and
-// UNLOCK_STATUS_UNLOCK_FAILED is UnlockFailed, as in the confirmations.
+// UNLOCK_STATUS_UNLOCK_FAILED is UnlockFailed, as in the confirmations. A value
+// with the option spec_value has that form.
 func specEnum(enum protoreflect.EnumDescriptor, name string) string {
+	spec := specValue(enum, name)
+	if spec != "" {
+		return spec
+	}
+
 	words := strings.Split(strings.TrimPrefix(name, enumPrefix(enum)), "_")
 
 	var text strings.Builder
@@ -353,7 +446,7 @@ func checkValue(
 	//nolint:exhaustive // only enumerations and messages hold enumerations
 	switch field.Kind() {
 	case protoreflect.EnumKind:
-		if value.Enum() == zeroValue {
+		if value.Enum() == zeroValue && !omitsUnset(field) {
 			return fmt.Errorf("%w: %s", errUnsetEnum, field.FullName())
 		}
 	case protoreflect.MessageKind, protoreflect.GroupKind:

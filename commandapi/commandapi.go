@@ -8,12 +8,16 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/evcorehq/ocppapi/ocpp16/command"
+	"github.com/evcorehq/ocppapi/admin"
+	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
+	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // maxBodyBytes is the largest request body the API reads. A SendLocalList of
@@ -31,108 +35,45 @@ const (
 	msgNoRoute    = "no such route"
 	msgNotAllowed = "method not allowed"
 	msgEngine     = "engine failed"
+	msgNoStation  = "no such station"
+	// msgNeverConnected is the text for a station whose OCPP version nobody
+	// knows yet.
+	msgNeverConnected = "the station has not connected yet"
 )
-
-// errWrongRequest reports a request of another type than the RPC's. It
-// cannot happen: each rpc builds its own request.
-var errWrongRequest = errors.New("commandapi: request of the wrong type")
 
 // errorBody is the body of every refused request.
 type errorBody struct {
 	Error string `json:"error"`
 }
 
-// rpc is one operation of the Command API.
-type rpc struct {
-	// newRequest returns an empty request message.
-	newRequest func() proto.Message
-	// call sends request through client.
-	call func(
-		ctx context.Context,
-		client command.CommandServiceClient,
-		request proto.Message,
-	) (proto.Message, error)
+// operations holds the Command API of each OCPP version, by the WebSocket
+// subprotocol of the station.
+//
+//nolint:gochecknoglobals // a read-only table of generated descriptors
+var operations = map[string]protoreflect.MethodDescriptors{
+	"ocpp1.6": command16.File_ocppapi_ocpp16_command_v1_command_proto.
+		Services().ByName(commandService).Methods(),
+	"ocpp2.0.1": command201.File_ocppapi_ocpp201_command_v1_command_proto.
+		Services().ByName(commandService).Methods(),
 }
 
-// newRPC returns the rpc of method, a method of
-// command.CommandServiceClient.
-func newRPC[
-	Message any,
-	Request interface {
-		*Message
-		proto.Message
-	},
-	Response proto.Message,
-](
-	method func(
-		command.CommandServiceClient,
-		context.Context,
-		Request,
-		...grpc.CallOption,
-	) (Response, error),
-) rpc {
-	return rpc{
-		newRequest: func() proto.Message { return Request(new(Message)) },
-		call: func(
-			ctx context.Context,
-			client command.CommandServiceClient,
-			request proto.Message,
-		) (proto.Message, error) {
-			typed, ok := request.(Request)
-			if !ok {
-				return nil, errWrongRequest
-			}
+// commandService is the name of the service of each Command API.
+const commandService = "CommandService"
 
-			return method(client, ctx, typed)
-		},
-	}
-}
-
-// rpcs returns the operations of the API by the spec's action name.
-func rpcs() map[string]rpc {
-	type client = command.CommandServiceClient
-
-	return map[string]rpc{
-		"CancelReservation":          newRPC(client.CancelReservation),
-		"CertificateSigned":          newRPC(client.CertificateSigned),
-		"ChangeAvailability":         newRPC(client.ChangeAvailability),
-		"ChangeConfiguration":        newRPC(client.ChangeConfiguration),
-		"ClearCache":                 newRPC(client.ClearCache),
-		"ClearChargingProfile":       newRPC(client.ClearChargingProfile),
-		"DataTransfer":               newRPC(client.DataTransfer),
-		"DeleteCertificate":          newRPC(client.DeleteCertificate),
-		"ExtendedTriggerMessage":     newRPC(client.ExtendedTriggerMessage),
-		"GetCompositeSchedule":       newRPC(client.GetCompositeSchedule),
-		"GetConfiguration":           newRPC(client.GetConfiguration),
-		"GetDiagnostics":             newRPC(client.GetDiagnostics),
-		"GetInstalledCertificateIds": newRPC(client.GetInstalledCertificateIds),
-		"GetLocalListVersion":        newRPC(client.GetLocalListVersion),
-		"GetLog":                     newRPC(client.GetLog),
-		"InstallCertificate":         newRPC(client.InstallCertificate),
-		"RemoteStartTransaction":     newRPC(client.RemoteStartTransaction),
-		"RemoteStopTransaction":      newRPC(client.RemoteStopTransaction),
-		"ReserveNow":                 newRPC(client.ReserveNow),
-		"Reset":                      newRPC(client.Reset),
-		"SendLocalList":              newRPC(client.SendLocalList),
-		"SetChargingProfile":         newRPC(client.SetChargingProfile),
-		"SignedUpdateFirmware":       newRPC(client.SignedUpdateFirmware),
-		"TriggerMessage":             newRPC(client.TriggerMessage),
-		"UnlockConnector":            newRPC(client.UnlockConnector),
-		"UpdateFirmware":             newRPC(client.UpdateFirmware),
-	}
-}
-
-// handler serves the route of the API on one Command API client.
+// handler serves the route of the API on one engine.
 type handler struct {
-	client command.CommandServiceClient
-	rpcs   map[string]rpc
+	engine   grpc.ClientConnInterface
+	stations admin.AdministrationServiceClient
 }
 
-// NewHandler returns an http.Handler that serves the operator commands
-// through client, the engine's OCPP 1.6 Command API. It is safe for
-// concurrent use.
-func NewHandler(client command.CommandServiceClient) http.Handler {
-	routes := handler{client: client, rpcs: rpcs()}
+// NewHandler returns an http.Handler that serves the operator commands through
+// engine, a connection to the APIs of the engine (package engineapi). It is
+// safe for concurrent use.
+func NewHandler(engine grpc.ClientConnInterface) http.Handler {
+	routes := handler{
+		engine:   engine,
+		stations: admin.NewAdministrationServiceClient(engine),
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /stations/{id}/commands/{action}", routes.send)
@@ -151,26 +92,85 @@ func NewHandler(client command.CommandServiceClient) http.Handler {
 }
 
 func (h handler) send(writer http.ResponseWriter, request *http.Request) {
-	operation, ok := h.rpcs[request.PathValue("action")]
-	if !ok {
+	stationID := request.PathValue("id")
+
+	version, err := h.version(request.Context(), stationID)
+	if err != nil {
+		writeCallError(writer, err)
+
+		return
+	}
+
+	operation := findOperation(version, request.PathValue("action"))
+	if operation == nil {
 		writeError(writer, http.StatusNotFound, msgNoAction)
 
 		return
 	}
 
-	message := operation.newRequest()
+	message := dynamicpb.NewMessage(operation.Input())
 
-	err := readRequest(writer, request, message)
+	err = readRequest(writer, request, message)
 	if err != nil {
 		writeReadError(writer, err)
 
 		return
 	}
 
-	field := message.ProtoReflect().Descriptor().Fields().ByName(stationIDField)
-	message.ProtoReflect().Set(field, stringValue(request.PathValue("id")))
+	field := operation.Input().Fields().ByName(stationIDField)
+	message.Set(field, stringValue(stationID))
 
-	answer, err := operation.call(request.Context(), h.client, message)
+	h.call(request.Context(), writer, operation, message)
+}
+
+// findOperation returns the operation action of an OCPP version, or nil when
+// there is none.
+//
+//nolint:ireturn // a descriptor of protobuf is an interface
+func findOperation(version, action string) protoreflect.MethodDescriptor {
+	methods, known := operations[version]
+	if !known {
+		return nil
+	}
+
+	return methods.ByName(protoreflect.Name(action))
+}
+
+// version returns the subprotocol of the last connection of the station. The
+// station has none when it never connected: then no command can reach it.
+func (h handler) version(
+	ctx context.Context,
+	stationID string,
+) (string, error) {
+	answer, err := h.stations.GetStation(
+		ctx, &admin.GetStationRequest{StationId: stationID},
+	)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the caller reads the gRPC code
+	}
+
+	version := answer.GetStation().GetSubprotocol()
+	if version == "" {
+		return "", status.Error(codes.Unavailable, msgNeverConnected)
+	}
+
+	return version, nil
+}
+
+// call sends message with the RPC of operation, and writes the answer of the
+// station.
+func (h handler) call(
+	ctx context.Context,
+	writer http.ResponseWriter,
+	operation protoreflect.MethodDescriptor,
+	message proto.Message,
+) {
+	answer := dynamicpb.NewMessage(operation.Output())
+	method := fmt.Sprintf(
+		"/%s/%s", operation.Parent().FullName(), operation.Name(),
+	)
+
+	err := h.engine.Invoke(ctx, method, message, answer)
 	if err != nil {
 		writeCallError(writer, err)
 
@@ -224,6 +224,8 @@ func writeCallError(writer http.ResponseWriter, err error) {
 	switch answer.Code() {
 	case codes.InvalidArgument:
 		writeError(writer, http.StatusBadRequest, answer.Message())
+	case codes.NotFound:
+		writeError(writer, http.StatusNotFound, msgNoStation)
 	case codes.Unavailable:
 		writeError(writer, http.StatusServiceUnavailable, answer.Message())
 	case codes.DeadlineExceeded:
