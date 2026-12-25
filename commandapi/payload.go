@@ -18,9 +18,10 @@ import (
 //   - Enumerations. The spec writes "Hard" or "UnlockFailed"; the proto enum
 //     value is RESET_TYPE_HARD or UNLOCK_STATUS_UNLOCK_FAILED. The spec's
 //     form is the words of the proto name after its prefix, each with an
-//     upper case first letter. That holds for every enumeration of the
-//     operations of this API; a dotted value such as
-//     Energy.Active.Import.Register would need a table.
+//     upper case first letter. Only the hash algorithms, such as SHA256,
+//     stay in upper case. That holds for every enumeration of the operations
+//     of this API; a dotted value such as Energy.Active.Import.Register
+//     would need a table.
 //   - Decimals. The spec writes a decimal as a JSON number; the Command API
 //     keeps it as a string, so no digit is lost.
 
@@ -54,6 +55,10 @@ const (
 	// value name, which is ASCII.
 	firstLetter = 1
 )
+
+// hashFamily starts the names of the hash algorithms: SHA256, SHA384 and
+// SHA512.
+const hashFamily = "SHA"
 
 // stringValue returns text as a protoreflect value.
 func stringValue(text string) protoreflect.Value {
@@ -259,6 +264,12 @@ func specEnum(enum protoreflect.EnumDescriptor, name string) string {
 
 	for _, word := range words {
 		if word == "" {
+			continue
+		}
+
+		if strings.HasPrefix(word, hashFamily) {
+			text.WriteString(word)
+
 			continue
 		}
 

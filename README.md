@@ -184,9 +184,10 @@ curl -X POST localhost:8081/stations/CP001/commands/Reset -d '{"type":"Soft"}'
 
 The answer is 400 for a payload the spec refuses, 404 for an action that
 is not one of CancelReservation, ChangeAvailability, ChangeConfiguration,
-ClearCache, DataTransfer, GetConfiguration, GetDiagnostics,
-GetLocalListVersion, RemoteStartTransaction, RemoteStopTransaction,
-ReserveNow, Reset, SendLocalList, TriggerMessage, UnlockConnector and
+ClearCache, DataTransfer, DeleteCertificate, GetConfiguration, GetDiagnostics,
+GetInstalledCertificateIds, GetLocalListVersion, GetLog, InstallCertificate,
+RemoteStartTransaction, RemoteStopTransaction, ReserveNow, Reset,
+SendLocalList, SignedUpdateFirmware, TriggerMessage, UnlockConnector and
 UpdateFirmware, 502 when the station answers with a CALLERROR, 503 when the
 station is not connected and 504 when it does not answer in time.
 

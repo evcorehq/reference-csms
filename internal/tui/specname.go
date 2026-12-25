@@ -58,7 +58,7 @@ func specValueName(name protoreflect.EnumValueDescriptor) string {
 // it.
 func specWord(word string) string {
 	switch word {
-	case "EV", "EVSE", "RPM", "CSL":
+	case "EV", "EVSE", "RPM", "CSL", "SHA256", "SHA384", "SHA512":
 		return word
 	case "SOC":
 		return "SoC"

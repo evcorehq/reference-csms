@@ -314,7 +314,7 @@ func (m *Model) drawWindow(screen string) string {
 
 	section := commandSection(window.action)
 	if section != "" && (window.form != nil || window.sent != nil) {
-		section = "OCPP 1.6 section " + section
+		section = sectionName(section)
 	} else {
 		section = ""
 	}

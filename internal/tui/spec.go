@@ -3,6 +3,7 @@ package tui
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // The names of the messages that the Events API carries.
@@ -15,12 +16,23 @@ const (
 	dataTransfer       = "DataTransfer"
 	diagnosticsStatus  = "DiagnosticsStatusNotification"
 	firmwareStatus     = "FirmwareStatusNotification"
+	// The messages of the Security Whitepaper.
+	securityEvent        = "SecurityEventNotification"
+	logStatus            = "LogStatusNotification"
+	signedFirmwareStatus = "SignedFirmwareStatusNotification"
+)
+
+// Use cases of the Security Whitepaper.
+const (
+	retrieveLog          = "N01"
+	secureFirmwareUpdate = "L01"
 )
 
 // specSite is the OCPP 1.6 spec with an anchor for each section.
 const specSite = "https://aasanchez.github.io/ocpp.md/ocpp16.html#"
 
-// specEntry is where the OCPP 1.6 spec describes a message.
+// specEntry is where the OCPP 1.6 spec or the Security Whitepaper describes
+// a message.
 type specEntry struct {
 	// request is the section of the .req PDU.
 	request string
@@ -29,7 +41,8 @@ type specEntry struct {
 }
 
 // commandSection returns the section of an operation that the Central
-// System starts, or nothing when this program does not know it.
+// System starts, in OCPP 1.6 or in the Security Whitepaper. It returns
+// nothing when this program does not know the operation.
 func commandSection(action string) string {
 	return map[string]string{
 		"CancelReservation":      "5.1",
@@ -48,13 +61,39 @@ func commandSection(action string) string {
 		"TriggerMessage":         "5.17",
 		"UnlockConnector":        "5.18",
 		"UpdateFirmware":         "5.19",
+
+		"DeleteCertificate":          "M04",
+		"GetInstalledCertificateIds": "M03",
+		"GetLog":                     retrieveLog,
+		"InstallCertificate":         "M05",
+		"SignedUpdateFirmware":       secureFirmwareUpdate,
 	}[action]
+}
+
+// isUseCase tells that a section is a use case of the Security Whitepaper,
+// such as M04. The sections of OCPP 1.6 are numbers.
+func isUseCase(section string) bool {
+	return section != "" && unicode.IsUpper(rune(section[0]))
+}
+
+// sectionName returns a section with the document that it is in.
+func sectionName(section string) string {
+	if isUseCase(section) {
+		return "Security Whitepaper " + section
+	}
+
+	return "OCPP 1.6 section " + section
 }
 
 // url returns the address of the section of the operation.
 func (e specEntry) url() string {
-	return specSite + strings.ReplaceAll(e.section, ".", "") + "-" +
-		strings.ToLower(strings.ReplaceAll(e.title, " ", "-"))
+	anchor := strings.ReplaceAll(e.section, ".", "") + "-" + e.title
+	if isUseCase(e.section) {
+		// The heading of a use case is "A04 - Security Event Notification".
+		anchor = e.section + " - " + e.title
+	}
+
+	return specSite + strings.ToLower(strings.ReplaceAll(anchor, " ", "-"))
 }
 
 // specOf returns the entry of a message. The entry of anything else, such
@@ -73,12 +112,24 @@ func specOf(message string) specEntry {
 		firmwareStatus: {
 			"6.19", "4.5", "Firmware Status Notification",
 		},
+		securityEvent: {"A04", "A04", "Security Event Notification"},
+		logStatus: {
+			retrieveLog, retrieveLog, "Retrieve Log Information",
+		},
+		signedFirmwareStatus: {
+			secureFirmwareUpdate, secureFirmwareUpdate,
+			"Secure Firmware Update",
+		},
 	}[message]
 }
 
 // quoteOf returns what the section of the operation says, in Markdown and
 // word for word.
 func quoteOf(message string) string {
+	if isUseCase(specOf(message).section) {
+		return whitepaperQuoteOf(message)
+	}
+
 	return map[string]string{
 		bootNotification: `
 The Charge Point SHALL send a BootNotification.req PDU each time it boots or
@@ -126,6 +177,32 @@ informing the Central System about the progress of the downloading and
 installation of a firmware update. The Charge Point SHALL only send the
 status Idle after receipt of a TriggerMessage for a Firmware Status
 Notification, when it is not busy downloading/installing firmware.`,
+	}[message]
+}
+
+// whitepaperQuoteOf is quoteOf for a use case of the Security Whitepaper.
+func whitepaperQuoteOf(message string) string {
+	return map[string]string{
+		securityEvent: `
+This use case allows the Charge Point to immediately inform the Central
+System of changes in the system security.
+
+The Charge Point SHALL inform the Central System of the security events by
+sending a SecurityEventNotification.req, to the Central System.`,
+		logStatus: `
+The Charge Point uploads a log file and gives information about the status
+of the upload by sending status notifications to the Central System.
+
+Every LogStatusNotification.req that is sent for the upload of a specific
+log SHALL contain the same requestId as the GetLog.req that started this log
+upload.`,
+		signedFirmwareStatus: `
+The Charge Point SHALL send a SignedFirmwareStatusNotification.req message
+to the Central System with this new status.
+
+Every SignedFirmwareStatusNotification.req that is sent for a specific
+firmware update SHALL contain the same requestId as the
+SignedUpdateFirmware.req that started this firmware update.`,
 	}[message]
 }
 

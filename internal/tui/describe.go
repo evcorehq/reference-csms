@@ -99,6 +99,62 @@ func (t *theme) summarizeProgress(event *events.Event) summary {
 			),
 		}
 	default:
+		return t.summarizeSecurity(event)
+	}
+}
+
+// The values of the status fields of the Security Whitepaper that end an
+// upload or an update.
+const (
+	uploadLogUploaded = events.
+				UploadLogStatusEnumType_UPLOAD_LOG_STATUS_ENUM_TYPE_UPLOADED
+	uploadLogUploading = events.
+				UploadLogStatusEnumType_UPLOAD_LOG_STATUS_ENUM_TYPE_UPLOADING
+	uploadLogIdle = events.
+			UploadLogStatusEnumType_UPLOAD_LOG_STATUS_ENUM_TYPE_IDLE
+	signedFirmwareInstalled = events.
+				FirmwareStatusEnumType_FIRMWARE_STATUS_ENUM_TYPE_INSTALLED
+	//nolint:revive // the generated name is longer than a line
+	signedFirmwareInvalid = events.
+				FirmwareStatusEnumType_FIRMWARE_STATUS_ENUM_TYPE_INVALID_SIGNATURE
+)
+
+// summarizeSecurity returns an event of the Security Whitepaper.
+func (t *theme) summarizeSecurity(event *events.Event) summary {
+	switch body := event.GetBody().(type) {
+	case *events.Event_SecurityEventNotification:
+		security := body.SecurityEventNotification
+
+		return summary{
+			name: securityEvent,
+			parts: present(
+				clean(security.GetType()), clean(security.GetTechInfo()),
+			),
+			reply: nil, ink: t.waiting,
+		}
+	case *events.Event_LogStatusNotification:
+		status := body.LogStatusNotification.GetStatus()
+
+		return summary{
+			name: logStatus, parts: present(specName(status)), reply: nil,
+			ink: t.progress(
+				status == uploadLogUploaded,
+				status != uploadLogUploading && status != uploadLogIdle,
+			),
+		}
+	case *events.Event_SignedFirmwareStatusNotification:
+		status := body.SignedFirmwareStatusNotification.GetStatus()
+		name := specName(status)
+
+		return summary{
+			name: signedFirmwareStatus, parts: present(name), reply: nil,
+			ink: t.progress(
+				status == signedFirmwareInstalled,
+				status == signedFirmwareInvalid ||
+					strings.HasSuffix(name, "Failed"),
+			),
+		}
+	default:
 		return summary{
 			name: "Unknown event", parts: nil, reply: nil, ink: t.dim,
 		}
