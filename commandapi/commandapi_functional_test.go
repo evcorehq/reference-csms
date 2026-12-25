@@ -153,12 +153,24 @@ func post(
 ) (int, string) {
 	t.Helper()
 
+	return serve(t, commandapi.NewHandler(engine), method, target, body)
+}
+
+// serve sends the request method target with body to handler and returns the
+// status code and the body of the answer.
+func serve(
+	t *testing.T,
+	handler http.Handler,
+	method, target, body string,
+) (int, string) {
+	t.Helper()
+
 	request := httptest.NewRequestWithContext(
 		t.Context(), method, target, strings.NewReader(body),
 	)
 	recorder := httptest.NewRecorder()
 
-	commandapi.NewHandler(engine).ServeHTTP(recorder, request)
+	handler.ServeHTTP(recorder, request)
 
 	if recorder.Header().Get("Content-Type") != "application/json" {
 		t.Errorf("%s %s: Content-Type = %q, want application/json",

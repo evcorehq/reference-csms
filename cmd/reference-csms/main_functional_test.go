@@ -4,8 +4,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"testing"
+
+	"github.com/evcorehq/reference-csms/cost"
 )
 
 // lookup returns a getenv function over values, in place of os.Getenv.
@@ -35,24 +38,44 @@ func TestRunNoDatabase(t *testing.T) {
 
 // Without a Certificate Authority there is no signer. A file that does not
 // exist stops the start.
-func TestStartSigner(t *testing.T) {
+func TestStartSigners(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
 
-	//nolint:exhaustruct_v5 // startSigner reads the two files only
-	signer, stop, err := startSigner(t.Context(), logger, settings{}, nil)
-	if signer != nil || err != nil {
-		t.Errorf("no files: signer %v, error %v; want neither", signer, err)
+	//nolint:exhaustruct_v5 // startSigners reads the two files only
+	none, stop, err := startSigners(t.Context(), logger, settings{}, nil)
+	if none.ocpp16 != nil || none.ocpp201 != nil || err != nil {
+		t.Errorf("no files: signers %v, error %v; want neither", none, err)
 	}
 
 	stop()
 
 	//nolint:exhaustruct_v5 // see above
-	_, _, err = startSigner(t.Context(), logger, settings{
+	_, _, err = startSigners(t.Context(), logger, settings{
 		StationCACertFile: "missing.pem", StationCAKeyFile: "missing.key",
 	}, nil)
 	if err == nil {
 		t.Error("missing files: error = nil")
+	}
+}
+
+// Without a price no cost is known. A price that is no number stops the start.
+func TestNewCosts(t *testing.T) {
+	t.Parallel()
+
+	costs, err := newCosts("", nil)
+	if costs != nil || err != nil {
+		t.Errorf("no price: costs %v, error %v; want neither", costs, err)
+	}
+
+	costs, err = newCosts("0.25", nil)
+	if costs == nil || err != nil {
+		t.Errorf("a price: costs %v, error %v; want costs", costs, err)
+	}
+
+	_, err = newCosts("cheap", nil)
+	if !errors.Is(err, cost.ErrInvalidPrice) {
+		t.Errorf("error = %v, want %v", err, cost.ErrInvalidPrice)
 	}
 }

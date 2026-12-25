@@ -262,7 +262,7 @@ func renewed(
 	t.Helper()
 
 	fake := newEngine()
-	renewer := renewal.New(authority, fake, fake)
+	renewer := renewal.New(authority, fake, renewal.OCPP16(fake))
 	reports := run(t, renewer)
 
 	err := renewer.SignCertificate(t.Context(), stationID,
@@ -372,7 +372,7 @@ func TestRenewer_refuses(t *testing.T) {
 			fake := newEngine()
 			fake.subject = test.subject
 
-			err := renewal.New(nil, fake, fake).
+			err := renewal.New(nil, fake, nil).
 				SignCertificate(t.Context(), stationID, test.csr)
 			if !errors.Is(err, renewal.ErrRefused) {
 				t.Errorf("error = %v, want ErrRefused", err)
@@ -388,7 +388,7 @@ func TestRenewer_engineDown(t *testing.T) {
 	fake := newEngine()
 	fake.stationErr = errEngine
 
-	err := renewal.New(nil, fake, fake).SignCertificate(t.Context(), stationID,
+	err := renewal.New(nil, fake, nil).SignCertificate(t.Context(), stationID,
 		csr(t, curveKey(t), serialNumber, organization))
 	if !errors.Is(err, errEngine) || errors.Is(err, renewal.ErrRefused) {
 		t.Errorf("error = %v, want the error of the engine", err)
@@ -409,7 +409,9 @@ func TestRenewer_reports(t *testing.T) {
 	for name, fake := range map[string]*engine{
 		"rejected": rejecting, "not sent": unreachable,
 	} {
-		renewer := renewal.New(load(t, curveKey(t)), fake, fake)
+		renewer := renewal.New(
+			load(t, curveKey(t)), fake, renewal.OCPP16(fake),
+		)
 		reports := run(t, renewer)
 
 		err := renewer.SignCertificate(t.Context(), stationID,

@@ -28,7 +28,7 @@ func ExampleServer_Authorize() {
 	})
 
 	server := ocpp201.NewServer(
-		decider.New(&tokens, new(boot.MemoryStore)),
+		decider.New(&tokens, new(boot.MemoryStore)), nil, nil,
 	)
 
 	for _, idToken := range []string{"04a2b3c4", "FFFFFFFF"} {

@@ -64,6 +64,7 @@ const commandService = "CommandService"
 type handler struct {
 	engine   grpc.ClientConnInterface
 	stations admin.AdministrationServiceClient
+	limits   *limits
 }
 
 // NewHandler returns an http.Handler that serves the operator commands through
@@ -73,6 +74,7 @@ func NewHandler(engine grpc.ClientConnInterface) http.Handler {
 	routes := handler{
 		engine:   engine,
 		stations: admin.NewAdministrationServiceClient(engine),
+		limits:   new(limits),
 	}
 
 	mux := http.NewServeMux()
@@ -120,7 +122,10 @@ func (h handler) send(writer http.ResponseWriter, request *http.Request) {
 	field := operation.Input().Fields().ByName(stationIDField)
 	message.Set(field, stringValue(stationID))
 
-	h.call(request.Context(), writer, operation, message)
+	h.call(
+		request.Context(), writer, stationID, operation,
+		h.limits.split(stationID, string(operation.Name()), message),
+	)
 }
 
 // findOperation returns the operation action of an OCPP version, or nil when
@@ -157,25 +162,35 @@ func (h handler) version(
 	return version, nil
 }
 
-// call sends message with the RPC of operation, and writes the answer of the
-// station.
+// call sends each of the messages with the RPC of operation, one after the
+// other, and writes the answer of the station: the answers together, when there
+// are several. It stops at the first error.
 func (h handler) call(
 	ctx context.Context,
 	writer http.ResponseWriter,
+	stationID string,
 	operation protoreflect.MethodDescriptor,
-	message proto.Message,
+	messages []proto.Message,
 ) {
 	answer := dynamicpb.NewMessage(operation.Output())
 	method := fmt.Sprintf(
 		"/%s/%s", operation.Parent().FullName(), operation.Name(),
 	)
 
-	err := h.engine.Invoke(ctx, method, message, answer)
-	if err != nil {
-		writeCallError(writer, err)
+	for _, message := range messages {
+		part := dynamicpb.NewMessage(operation.Output())
 
-		return
+		err := h.engine.Invoke(ctx, method, message, part)
+		if err != nil {
+			writeCallError(writer, err)
+
+			return
+		}
+
+		proto.Merge(answer, part)
 	}
+
+	h.limits.learn(stationID, answer)
 
 	body, err := writeConf(answer)
 	if err != nil {

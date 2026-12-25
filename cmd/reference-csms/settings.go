@@ -16,6 +16,7 @@ const (
 	envLogLevel                 = "OCPP_LOG_LEVEL"
 	envStationCACertFile        = "OCPP_STATION_CA_CERT_FILE"
 	envStationCAKeyFile         = "OCPP_STATION_CA_KEY_FILE"
+	envPricePerKWh              = "OCPP_PRICE_PER_KWH"
 )
 
 // defaultOperatorAPIListenAddress is the address of the operator API (the
@@ -54,6 +55,8 @@ type settings struct {
 	StationCACertFile string
 	// StationCAKeyFile is OCPP_STATION_CA_KEY_FILE.
 	StationCAKeyFile string
+	// PricePerKWh is OCPP_PRICE_PER_KWH.
+	PricePerKWh string
 	// LogLevel is OCPP_LOG_LEVEL.
 	LogLevel slog.Level
 }
@@ -67,6 +70,7 @@ func readSettings(getenv func(string) string) (settings, error) {
 		EngineAPI:                engineapi.FromEnvironment(getenv),
 		StationCACertFile:        getenv(envStationCACertFile),
 		StationCAKeyFile:         getenv(envStationCAKeyFile),
+		PricePerKWh:              getenv(envPricePerKWh),
 		LogLevel:                 slog.LevelInfo,
 	}
 

@@ -28,6 +28,20 @@
 //
 //	200 {"status": "Accepted"}
 //
+// # The limit of a list
+//
+// A Charging Station of OCPP 2.0.1 reports how many items one request may have
+// with the Variable ItemsPerMessage, and the CSMS "SHALL NOT send more"
+// (B05.FR.11, B06.FR.05, N04.FR.09 and N06.FR.04). The handler keeps the value
+// when the operator reads it with GetVariables. Then it sends a longer
+// SetVariables, GetVariables, SetVariableMonitoring or ClearVariableMonitoring
+// as several requests, one after the other, and returns the results of all of
+// them as one answer. When one of them fails, the answer is its error, and the
+// earlier ones have run. The values are in memory: after a restart the operator
+// reads them again.
+//
+// # Errors
+//
 // A request the API refuses gets a JSON object with one member, error:
 //
 //	400  the body is no valid payload, or the engine finds that it breaks

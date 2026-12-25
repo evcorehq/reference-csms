@@ -120,7 +120,7 @@ func TestServeStopsOnCancel(t *testing.T) {
 			httpService(ctx, "api", apiListener, http.NotFoundHandler()),
 			deciderService(deciderListener, deciders{
 				ocpp16:  ocpp16.NewServer(answers, nil),
-				ocpp201: ocpp201.NewServer(answers),
+				ocpp201: ocpp201.NewServer(answers, nil, nil),
 			}),
 		)
 	}()
