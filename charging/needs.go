@@ -55,6 +55,9 @@ const (
 		ChargingProfileKindEnumType_CHARGING_PROFILE_KIND_ENUM_TYPE_DYNAMIC
 	dynamicControl = types.
 			ControlModeEnumType_CONTROL_MODE_ENUM_TYPE_DYNAMIC_CONTROL
+	// noControl is for an EV with ISO 15118-2, which has no control modes.
+	noControl = types.
+			ControlModeEnumType_CONTROL_MODE_ENUM_TYPE_UNSPECIFIED
 	centralSetpoint = types.
 			OperationModeEnumType_OPERATION_MODE_ENUM_TYPE_CENTRAL_SETPOINT
 	watt = types.
@@ -76,8 +79,8 @@ func (s *Sessions) ProvideProfiles(stationID string, provide bool) {
 // after the answer. The answer is Rejected when no transaction runs on the
 // EVSE, or when the driver may not use the energy transfer (K19.FR.15 and
 // Q01.FR.04). When the operator turned the profiles off it is Rejected too
-// (K15.FR.04), or NoChargingProfile for an EV in the dynamic control mode
-// (K19.FR.04).
+// (K15.FR.04), or NoChargingProfile for an EV with a control mode of ISO
+// 15118-20 (K18.FR.04 and K19.FR.04).
 func (s *Sessions) Needs(
 	stationID string,
 	request *messages.NotifyEVChargingNeedsRequest,
@@ -94,7 +97,7 @@ func (s *Sessions) Needs(
 	}
 
 	if kept.noProfiles {
-		if needs.GetControlMode() == dynamicControl {
+		if needs.GetControlMode() != noControl {
 			return needsNoProfile
 		}
 
