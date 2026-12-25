@@ -295,7 +295,7 @@ func (c *Checker) ask(
 		return nil, fmt.Errorf("%w: OCSP responder: %w", ErrUnverified, err)
 	}
 
-	response, err := ocsp.ParseResponse(body, issuer)
+	response, err := parseResponse(body, issuer)
 	if err != nil {
 		return nil, unverified(err)
 	}
@@ -318,6 +318,23 @@ func (c *Checker) ask(
 		return body, fmt.Errorf("%w: unknown to the OCSP responder",
 			ErrUnverified)
 	}
+}
+
+// parseResponse reads an OCSP response and checks its signature. The signer is
+// issuer, or a responder with a certificate from issuer (RFC 6960, section
+// 4.2.2.2). An issuer can put its own certificate in the response, and only a
+// root signs its own one.
+//
+//nolint:wrapcheck // the caller wraps each error
+func parseResponse(
+	body []byte, issuer *x509.Certificate,
+) (*ocsp.Response, error) {
+	response, err := ocsp.ParseResponse(body, nil)
+	if err != nil || issuer == nil || issuer.Equal(response.Certificate) {
+		return response, err
+	}
+
+	return ocsp.ParseResponse(body, issuer)
 }
 
 // post sends an OCSP request over HTTP (RFC 6960, appendix A).

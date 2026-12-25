@@ -33,6 +33,7 @@ const (
 	hour  = time.Hour
 
 	rootName = "Root"
+	subName  = "Sub CA"
 )
 
 // authority signs certificates and OCSP responses.
@@ -92,11 +93,16 @@ func (a *authority) issue(
 }
 
 // respond starts an OCSP responder of a that answers status. The function that
-// it returns sets the authority.
-func respond(t *testing.T, status int) (string, func(*authority)) {
+// it returns sets the authority, and the certificate in the response or nil.
+func respond(
+	t *testing.T, status int,
+) (string, func(*authority, *x509.Certificate)) {
 	t.Helper()
 
-	var signer *authority
+	var (
+		signer   *authority
+		included *x509.Certificate
+	)
 
 	server := httptest.NewServer(http.HandlerFunc(
 		func(writer http.ResponseWriter, request *http.Request) {
@@ -117,6 +123,7 @@ func respond(t *testing.T, status int) (string, func(*authority)) {
 					ThisUpdate:   time.Now().Add(-hour),
 					NextUpdate:   time.Now().Add(hour),
 					RevokedAt:    time.Now().Add(-hour),
+					Certificate:  included,
 				}, signer.key,
 			)
 			if err != nil {
@@ -131,7 +138,9 @@ func respond(t *testing.T, status int) (string, func(*authority)) {
 	))
 	t.Cleanup(server.Close)
 
-	return server.URL, func(a *authority) { signer = a }
+	return server.URL, func(a *authority, certificate *x509.Certificate) {
+		signer, included = a, certificate
+	}
 }
 
 func encode(chain ...*authority) string {
@@ -211,12 +220,58 @@ func contractOf(
 	later := time.Now().Add(hour)
 	responder, signWith := respond(t, status)
 	root := self.issue(t, rootName, true, later, "")
-	sub := root.issue(t, "Sub CA", true, later, "")
+	sub := root.issue(t, subName, true, later, "")
 	leaf := sub.issue(t, emaid, false, end, responder)
 
-	signWith(sub)
+	signWith(sub, nil)
 
 	return root, encode(leaf, sub)
+}
+
+// The signer of an OCSP response is the issuer of the certificate, which can
+// put its own certificate in the response, or a responder with a certificate
+// from that issuer (RFC 6960, section 4.2.2.2). Nobody else can vouch for it.
+func TestCheckChain_Signer(t *testing.T) {
+	t.Parallel()
+
+	var self *authority
+
+	later := time.Now().Add(hour)
+	responder, signWith := respond(t, ocsp.Good)
+	root := self.issue(t, rootName, true, later, "")
+	sub := root.issue(t, subName, true, later, "")
+	leaf := sub.issue(t, emaid, false, later, responder)
+	checker := contract.NewChecker(roots(root))
+
+	for _, test := range []struct {
+		signer   *authority
+		want     error
+		name     string
+		included bool
+	}{
+		{sub, nil, "issuer", false},
+		{sub, nil, "issuer with its certificate", true},
+		{sub.issue(t, "OCSP", false, later, ""), nil, "delegate", true},
+		{
+			self.issue(t, subName, true, later, ""),
+			contract.ErrUnverified, "stranger with a certificate", true,
+		},
+		{
+			self.issue(t, subName, true, later, ""),
+			contract.ErrUnverified, "stranger", false,
+		},
+	} {
+		signWith(test.signer, nil)
+
+		if test.included {
+			signWith(test.signer, test.signer.certificate)
+		}
+
+		err := checker.CheckChain(t.Context(), encode(leaf, sub), emaid)
+		if !errors.Is(err, test.want) {
+			t.Errorf("%s: CheckChain = %v; want %v", test.name, err, test.want)
+		}
+	}
 }
 
 // A chain that is no PEM, and a contract certificate without a responder, are
@@ -274,7 +329,7 @@ func TestHashes(t *testing.T) {
 		leaf := root.issue(t, emaid, false, time.Now().Add(hour), responder)
 		data := hashes(leaf.certificate, root.certificate, responder)
 
-		signWith(root)
+		signWith(root, nil)
 
 		err := contract.NewChecker(nil).CheckHashes(
 			t.Context(), []*types.OCSPRequestDataType{data},
