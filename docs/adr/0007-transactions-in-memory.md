@@ -1,0 +1,32 @@
+# 0007. Running transactions of OCPP 2.1 stay in memory
+
+- Status: Accepted
+- Date: 2026-12-25
+
+## Context
+
+Some answers of the CSMS in OCPP 2.1 depend on the running transaction:
+
+- The limit of a transaction goes out once, and only when the station does not
+  report a lower one (E16.FR.02 and E16.FR.08).
+- An EV gets a charging profile for its needs, and its schedule must stay within
+  it (K15.FR.07 and K15.FR.12).
+- The station gets the profile again when it resumes the transaction
+  (E17.FR.15), and can pull the values of a dynamic one (K28.FR.07).
+
+The engine has the transactions in its Data API. It does not keep charging
+profiles, because a CSMS owns them.
+
+## Decision
+
+The package `charging` keeps this state in memory. It is also the connection to
+the engine for the other parts of the CSMS, so it sees each charging profile
+that a station accepts, whoever sent it.
+
+## Consequences
+
+- There are no new tables, and no reads from the database for each event.
+- The state is gone when the program stops: a transaction that is running then
+  gets no charging profile again after a power loss. That is enough for tests
+  and demos. A real CSMS keeps the state in its database.
+- Only one instance of the reference CSMS can run.

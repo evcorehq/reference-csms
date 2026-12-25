@@ -25,7 +25,10 @@ func ExampleMemoryStore() {
 	var tokens token.MemoryStore
 
 	_ = tokens.Put(ctx, token.Token{
-		ID: cardID, Status: token.StatusAccepted, GroupID: "",
+		ID:      cardID,
+		Status:  token.StatusAccepted,
+		GroupID: "",
+		Account: token.Account{},
 	})
 
 	got, err := tokens.Get(ctx, "04e91c2a8b6f80")

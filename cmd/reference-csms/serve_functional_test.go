@@ -93,6 +93,19 @@ func get(t *testing.T, url string) int {
 	return response.StatusCode
 }
 
+// putBlocked stores the token CARD-1, which is blocked.
+func putBlocked(t *testing.T, tokens token.Store) {
+	t.Helper()
+
+	err := tokens.Put(t.Context(), token.Token{
+		ID: "CARD-1", Status: token.StatusBlocked, GroupID: "",
+		Account: token.Account{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // serve runs the token API and the Decider service, both reach the same
 // token table, and both stop cleanly when the context ends.
 func TestServeStopsOnCancel(t *testing.T) {
@@ -100,10 +113,9 @@ func TestServeStopsOnCancel(t *testing.T) {
 
 	var tokens token.MemoryStore
 
-	_ = tokens.Put(t.Context(), token.Token{
-		ID: "CARD-1", Status: token.StatusBlocked, GroupID: "",
-	})
+	putBlocked(t, &tokens)
 
+	services := new(ocpp21.Services)
 	answers := decider.New(&tokens, new(boot.MemoryStore))
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -122,7 +134,7 @@ func TestServeStopsOnCancel(t *testing.T) {
 			deciderService(deciderListener, deciders{
 				ocpp16:  ocpp16.NewServer(answers, nil),
 				ocpp201: ocpp201.NewServer(answers, nil, nil),
-				ocpp21:  ocpp21.NewServer(answers, nil, nil),
+				ocpp21:  ocpp21.NewServer(answers, *services),
 			}),
 		)
 	}()

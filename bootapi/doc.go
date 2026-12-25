@@ -20,7 +20,7 @@
 //
 // A request the API refuses gets a JSON object with one member, error: 400 for
 // an invalid status, interval or body, 405 for another method, 413 for a body
-// over 1 KiB and 500 when the store fails.
+// over 64 KiB and 500 when the store fails.
 //
 // The API has no authentication and no TLS. Serve it only on a trusted
 // network, such as a test rig or the host of a demo.

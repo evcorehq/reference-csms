@@ -12,10 +12,10 @@ import (
 	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
 	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
 	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
+	"github.com/evcorehq/reference-csms/internal/specjson"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
@@ -29,6 +29,12 @@ const maxBodyBytes = 64 << 10
 // stationIDField is the proto field of every request that holds the
 // Charge Point identity. The API sets it from the path.
 const stationIDField = "station_id"
+
+// errStationInBody reports a body that names the station: the station id
+// is in the path.
+var errStationInBody = errors.New(
+	"body: member stationId: the station id is in the path",
+)
 
 // The messages of the errors the API writes itself.
 const (
@@ -125,7 +131,7 @@ func (h handler) send(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	field := operation.Input().Fields().ByName(stationIDField)
-	message.Set(field, stringValue(stationID))
+	message.Set(field, protoreflect.ValueOfString(stationID))
 
 	done, err := h.turns.wait(request.Context(), stationID)
 	if err != nil {
@@ -203,7 +209,7 @@ func (h handler) call(
 		proto.Merge(answer, part)
 	}
 
-	body, err := writeConf(answer)
+	body, err := specjson.Write(answer)
 	if err != nil {
 		writeError(writer, http.StatusBadGateway, msgEngine)
 
@@ -224,10 +230,29 @@ func readRequest(
 		http.MaxBytesReader(writer, request.Body, maxBodyBytes),
 	)
 	if err != nil {
-		return fmt.Errorf(bodyError, err)
+		return fmt.Errorf("body: %w", err)
 	}
 
 	return readReq(body, message)
+}
+
+// readReq decodes body, a .req payload as the spec writes it, into message.
+func readReq(body []byte, message proto.Message) error {
+	err := specjson.Read(body, message)
+	if err != nil {
+		return err //nolint:wrapcheck // the error names the body
+	}
+
+	// protojson takes stationId and station_id alike. The path gives the
+	// station, so a body that sets it is refused.
+	reflected := message.ProtoReflect()
+	if reflected.Has(
+		reflected.Descriptor().Fields().ByName(stationIDField),
+	) {
+		return errStationInBody
+	}
+
+	return nil
 }
 
 // writeReadError answers a body that readRequest refused: 413 when it is
@@ -280,29 +305,3 @@ func writeJSON(writer http.ResponseWriter, code int, body []byte) {
 	// The client may be gone; the API has nobody to report that to.
 	_, _ = writer.Write(append(body, '\n'))
 }
-
-// unmarshal and marshal are the protojson options of the API: unknown
-// members are refused, and members take the JSON names, which are the
-// spec's names. A field the spec requires has no presence in the Command
-// API, so EmitDefaultValues writes it even at its zero value (readonly
-// false in a KeyValue); an optional field that is not set is left out.
-//
-//nolint:gochecknoglobals,exhaustruct_v5 // read-only option values
-var (
-	unmarshal = protojson.UnmarshalOptions{
-		AllowPartial:   false,
-		DiscardUnknown: false,
-		RecursionLimit: 0,
-		Resolver:       nil,
-	}
-	marshal = protojson.MarshalOptions{
-		Multiline:         false,
-		Indent:            "",
-		AllowPartial:      false,
-		UseProtoNames:     false,
-		UseEnumNumbers:    false,
-		EmitUnpopulated:   false,
-		EmitDefaultValues: true,
-		Resolver:          nil,
-	}
-)

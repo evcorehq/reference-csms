@@ -1,4 +1,6 @@
-package commandapi
+// Package specjson converts between the JSON payload that the OCPP spec writes
+// and the messages of the engine's APIs.
+package specjson
 
 import (
 	"bytes"
@@ -9,13 +11,14 @@ import (
 
 	types201 "github.com/evcorehq/ocppapi/ocpp201/types"
 	types21 "github.com/evcorehq/ocppapi/ocpp21/types"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // The Command API's messages take the spec's field names as their JSON
 // names, so a spec payload is almost a protojson document. Two things
-// differ, and this file converts them:
+// differ, and this package converts them:
 //
 //   - Enumerations. The spec writes "Hard" or "UnlockFailed"; the proto enum
 //     value is RESET_TYPE_HARD or UNLOCK_STATUS_UNLOCK_FAILED. In OCPP 2.0.1
@@ -40,14 +43,34 @@ var errTrailingData = errors.New("body: data after the JSON object")
 // errNotObject reports a body that is no JSON object.
 var errNotObject = errors.New("body: not a JSON object")
 
-// errStationInBody reports a body that names the station: the station id
-// is in the path.
-var errStationInBody = errors.New(
-	"body: member stationId: the station id is in the path",
-)
-
 // bodyError is the format of an error in the body.
 const bodyError = "body: %w"
+
+// unmarshal and marshal are the protojson options: unknown
+// members are refused, and members take the JSON names, which are the
+// spec's names. A field the spec requires has no presence in the Command
+// API, so EmitDefaultValues writes it even at its zero value (readonly
+// false in a KeyValue); an optional field that is not set is left out.
+//
+//nolint:gochecknoglobals,exhaustruct_v5 // read-only option values
+var (
+	unmarshal = protojson.UnmarshalOptions{
+		AllowPartial:   false,
+		DiscardUnknown: false,
+		RecursionLimit: 0,
+		Resolver:       nil,
+	}
+	marshal = protojson.MarshalOptions{
+		Multiline:         false,
+		Indent:            "",
+		AllowPartial:      false,
+		UseProtoNames:     false,
+		UseEnumNumbers:    false,
+		EmitUnpopulated:   false,
+		EmitDefaultValues: true,
+		Resolver:          nil,
+	}
+)
 
 // The positions this file reads by index.
 const (
@@ -67,13 +90,9 @@ const (
 // SHA512.
 const hashFamily = "SHA"
 
-// stringValue returns text as a protoreflect value.
-func stringValue(text string) protoreflect.Value {
-	return protoreflect.ValueOfString(text)
-}
-
-// readReq decodes body, a .req payload as the spec writes it, into message.
-func readReq(body []byte, message proto.Message) error {
+// Read decodes body, a payload or a data type as the spec writes it, into
+// message. An unknown member is an error.
+func Read(body []byte, message proto.Message) error {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 
@@ -105,17 +124,11 @@ func readReq(body []byte, message proto.Message) error {
 		return fmt.Errorf(bodyError, err)
 	}
 
-	// protojson takes stationId and station_id alike. The path gives the
-	// station, so a body that sets it is refused.
-	if message.ProtoReflect().Has(descriptor.Fields().ByName(stationIDField)) {
-		return errStationInBody
-	}
-
 	return nil
 }
 
-// writeConf encodes message, a .conf, as the spec writes its payload.
-func writeConf(message proto.Message) ([]byte, error) {
+// Write encodes message as the spec writes its payload.
+func Write(message proto.Message) ([]byte, error) {
 	err := checkEnums(message.ProtoReflect())
 	if err != nil {
 		return nil, err
@@ -185,7 +198,7 @@ func fieldToProto(field protoreflect.FieldDescriptor, value any) any {
 			return enumName(field.Enum(), typed)
 		}
 	case json.Number:
-		if field.Kind() == protoreflect.StringKind {
+		if isText(field.Kind()) {
 			return typed.String()
 		}
 	case map[string]any:
@@ -196,6 +209,13 @@ func fieldToProto(field protoreflect.FieldDescriptor, value any) any {
 	}
 
 	return value
+}
+
+// isText reports whether the Command API holds a JSON number of a field of kind
+// as text. protojson takes the number of an enumeration value, and the spec
+// does not: as text, no value matches it.
+func isText(kind protoreflect.Kind) bool {
+	return kind == protoreflect.StringKind || kind == protoreflect.EnumKind
 }
 
 // fromProto returns object, the protojson form of a message of descriptor,

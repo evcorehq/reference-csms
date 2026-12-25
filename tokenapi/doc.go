@@ -13,14 +13,22 @@
 // A token of a group also has groupId, the parentIdTag of OCPP 1.6 and the
 // groupIdToken of OCPP 2.0.1 and 2.1.
 //
+// Three members say what the CSMS knows about the driver. Only OCPP 2.1 uses
+// them:
+//
+//   - balance is the money on a prepaid card (use case C17), such as 20.
+//   - tariff is the TariffType of the driver, as the spec writes it (I08).
+//   - energyTransfer lists the energy transfers that the driver may use
+//     (EnergyTransferModeEnumType, Q01), such as ["AC_BPT"]. Without it each
+//     one that only charges is allowed.
+//
 // The routes are:
 //
 //	GET    /tokens       200 with every token, ordered by id in lower case
 //	GET    /tokens/{id}  200 with the token, 404 when there is none
 //	PUT    /tokens/{id}  200 with the token it stored: adds the token, or
 //	                     replaces the one with the same id; the body is
-//	                     {"status": "..."}, with groupId for a token of a
-//	                     group
+//	                     {"status": "..."}, with the other members
 //	DELETE /tokens/{id}  204, 404 when there is none
 //
 // The id in the path is percent-encoded, so an id that holds a slash or a
@@ -30,7 +38,7 @@
 //
 // A request the API refuses gets a JSON object with one member, error:
 // 400 for an invalid id, status or body, 404 for an unknown id, 405 for a
-// method the route does not have, 413 for a body over 1 KiB and 500 when
+// method the route does not have, 413 for a body over 64 KiB and 500 when
 // the store fails. The text of a 500 never holds the store's error, which
 // can name the database; the API logs nothing and returns only that the
 // store failed.

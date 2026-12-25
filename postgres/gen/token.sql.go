@@ -23,34 +23,51 @@ func (q *Queries) DeleteToken(ctx context.Context, id string) (int64, error) {
 }
 
 const getToken = `-- name: GetToken :one
-SELECT id, status, coalesce(group_id, '') AS group_id
+SELECT
+    id, status, coalesce(group_id, '') AS group_id, balance, tariff,
+    energy_transfer
 FROM reference_csms.token
 WHERE id_key = lower($1::text)
 `
 
 type GetTokenRow struct {
-	ID      string
-	Status  string
-	GroupID string
+	ID             string
+	Status         string
+	GroupID        string
+	Balance        string
+	Tariff         string
+	EnergyTransfer string
 }
 
 func (q *Queries) GetToken(ctx context.Context, id string) (GetTokenRow, error) {
 	row := q.db.QueryRowContext(ctx, getToken, id)
 	var i GetTokenRow
-	err := row.Scan(&i.ID, &i.Status, &i.GroupID)
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.GroupID,
+		&i.Balance,
+		&i.Tariff,
+		&i.EnergyTransfer,
+	)
 	return i, err
 }
 
 const listTokens = `-- name: ListTokens :many
-SELECT id, status, coalesce(group_id, '') AS group_id
+SELECT
+    id, status, coalesce(group_id, '') AS group_id, balance, tariff,
+    energy_transfer
 FROM reference_csms.token
 ORDER BY id_key
 `
 
 type ListTokensRow struct {
-	ID      string
-	Status  string
-	GroupID string
+	ID             string
+	Status         string
+	GroupID        string
+	Balance        string
+	Tariff         string
+	EnergyTransfer string
 }
 
 func (q *Queries) ListTokens(ctx context.Context) ([]ListTokensRow, error) {
@@ -62,7 +79,14 @@ func (q *Queries) ListTokens(ctx context.Context) ([]ListTokensRow, error) {
 	var items []ListTokensRow
 	for rows.Next() {
 		var i ListTokensRow
-		if err := rows.Scan(&i.ID, &i.Status, &i.GroupID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.GroupID,
+			&i.Balance,
+			&i.Tariff,
+			&i.EnergyTransfer,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -77,24 +101,40 @@ func (q *Queries) ListTokens(ctx context.Context) ([]ListTokensRow, error) {
 }
 
 const putToken = `-- name: PutToken :exec
-INSERT INTO reference_csms.token (id, status, group_id)
+INSERT INTO reference_csms.token (
+    id, status, group_id, balance, tariff, energy_transfer
+)
 VALUES (
-    $1, $2, nullif($3::text, '')
+    $1, $2, nullif($3::text, ''),
+    $4, $5, $6
 )
 ON CONFLICT (id_key) DO UPDATE
 SET
     id = excluded.id,
     status = excluded.status,
-    group_id = excluded.group_id
+    group_id = excluded.group_id,
+    balance = excluded.balance,
+    tariff = excluded.tariff,
+    energy_transfer = excluded.energy_transfer
 `
 
 type PutTokenParams struct {
-	ID      string
-	Status  string
-	GroupID string
+	ID             string
+	Status         string
+	GroupID        string
+	Balance        string
+	Tariff         string
+	EnergyTransfer string
 }
 
 func (q *Queries) PutToken(ctx context.Context, arg PutTokenParams) error {
-	_, err := q.db.ExecContext(ctx, putToken, arg.ID, arg.Status, arg.GroupID)
+	_, err := q.db.ExecContext(ctx, putToken,
+		arg.ID,
+		arg.Status,
+		arg.GroupID,
+		arg.Balance,
+		arg.Tariff,
+		arg.EnergyTransfer,
+	)
 	return err
 }

@@ -38,20 +38,33 @@ func TestTokenStore(t *testing.T) {
 	storetest.Run(t, store)
 }
 
+// row returns a token that nobody checked.
+func row(
+	tokenID token.ID, status token.Status, account token.Account,
+) token.Token {
+	return token.Token{
+		ID: tokenID, Status: status, GroupID: "", Account: account,
+	}
+}
+
 func TestTokenStoreRejectsWhatTheTableForbids(t *testing.T) {
 	t.Parallel()
 
 	store, _ := newStore(t)
 
+	good, none := token.StatusAccepted, token.Account{}
+
 	for _, tok := range []token.Token{
-		{ID: "", Status: token.StatusAccepted, GroupID: ""},
-		{
-			ID:      token.ID(strings.Repeat("a", tooLong)),
-			Status:  token.StatusAccepted,
-			GroupID: "",
-		},
-		{ID: cardID, Status: "ConcurrentTx", GroupID: ""},
-		{ID: "caf\u00e9", Status: token.StatusAccepted, GroupID: ""},
+		row("", good, none),
+		row(token.ID(strings.Repeat("a", tooLong)), good, none),
+		row(cardID, "ConcurrentTx", none),
+		row("caf\u00e9", good, none),
+		row(cardID, good, token.Account{
+			Balance: "ten", Tariff: "", EnergyTransfer: "",
+		}),
+		row(cardID, good, token.Account{
+			Balance: "", Tariff: "[]", EnergyTransfer: "",
+		}),
 	} {
 		err := store.Put(t.Context(), tok)
 		if err == nil {
@@ -123,7 +136,10 @@ func TestTokenStoreDatabaseErrors(t *testing.T) {
 	}
 
 	err = store.Put(ctx, token.Token{
-		ID: cardID, Status: token.StatusAccepted, GroupID: "",
+		ID:      cardID,
+		Status:  token.StatusAccepted,
+		GroupID: "",
+		Account: token.Account{},
 	})
 	if err == nil {
 		t.Error("Put error = nil, want a database error")

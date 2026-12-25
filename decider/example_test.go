@@ -18,7 +18,10 @@ func ExampleDecider_Authorize() {
 	var tokens token.MemoryStore
 
 	_ = tokens.Put(ctx, token.Token{
-		ID: "CARD-1", Status: token.StatusBlocked, GroupID: "",
+		ID:      "CARD-1",
+		Status:  token.StatusBlocked,
+		GroupID: "",
+		Account: token.Account{},
 	})
 
 	d := decider.New(&tokens, new(boot.MemoryStore))

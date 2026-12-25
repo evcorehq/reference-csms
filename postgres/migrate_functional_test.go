@@ -19,6 +19,7 @@ func TestMigrationsAreTheReleasedOnes(t *testing.T) {
 	want := []string{
 		"migrations/0001_token.up.sql",
 		"migrations/0002_group_and_boot.up.sql",
+		"migrations/0003_driver_account.up.sql",
 	}
 
 	got, err := fs.Glob(migrations, migrationsDir+"/*")

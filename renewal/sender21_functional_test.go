@@ -38,8 +38,8 @@ func (c *commands21) CertificateSigned(
 	return answer, nil
 }
 
-// The Charging Station gets the chain with the certificateType
-// ChargingStationCertificate (A02.FR.14) and the requestId of the request
+// The Charging Station gets the chain with the certificateType of its request
+// (A02.FR.14) and the requestId of the request
 // (A02.FR.25), and its status is the answer.
 //
 //nolint:revive // the generated names are long
@@ -53,23 +53,28 @@ func TestOCPP21(t *testing.T) {
 				CertificateSignedStatusEnumType_CERTIFICATE_SIGNED_STATUS_ENUM_TYPE_REJECTED
 		forStation = types.
 				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
+		forV2G = types.
+			CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
 		chain = "CHAIN"
 	)
 
 	requestID := int32(7)
 
 	for _, test := range []struct {
+		build  func(renewal.Commands21) renewal.Sender
 		err    error
+		use    types.CertificateSigningUseEnumType
 		status types.CertificateSignedStatusEnumType
 		want   bool
 	}{
-		{nil, accepted, true},
-		{nil, rejected, false},
-		{errEngine, accepted, false},
+		{renewal.OCPP21, nil, forStation, accepted, true},
+		{renewal.OCPP21, nil, forStation, rejected, false},
+		{renewal.OCPP21, errEngine, forStation, accepted, false},
+		{renewal.V2G21, nil, forV2G, accepted, true},
 	} {
 		commands := &commands21{err: test.err, got: nil, status: test.status}
 
-		got, err := renewal.OCPP21(commands)(
+		got, err := test.build(commands)(
 			t.Context(), stationID, chain, &requestID,
 		)
 		if got != test.want || !errors.Is(err, test.err) {
@@ -79,7 +84,7 @@ func TestOCPP21(t *testing.T) {
 
 		if commands.got.GetStationId() != stationID ||
 			commands.got.GetCertificateChain() != chain ||
-			commands.got.GetCertificateType() != forStation ||
+			commands.got.GetCertificateType() != test.use ||
 			commands.got.GetRequestId() != requestID {
 			t.Errorf("request = %v", commands.got)
 		}

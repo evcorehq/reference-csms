@@ -35,10 +35,18 @@ func TestAuthorize(t *testing.T) {
 
 	_ = tokens.Put(
 		ctx,
-		token.Token{ID: "ACCEPTED", Status: token.StatusAccepted, GroupID: ""},
+		token.Token{
+			ID:      "ACCEPTED",
+			Status:  token.StatusAccepted,
+			GroupID: "",
+			Account: token.Account{},
+		},
 	)
 	_ = tokens.Put(ctx, token.Token{
-		ID: "BLOCKED", Status: token.StatusBlocked, GroupID: "",
+		ID:      "BLOCKED",
+		Status:  token.StatusBlocked,
+		GroupID: "",
+		Account: token.Account{},
 	})
 
 	dec := decider.New(&tokens, new(boot.MemoryStore))

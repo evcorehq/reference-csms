@@ -26,24 +26,62 @@ func Run(t *testing.T, store token.Store) {
 	ctx := t.Context()
 
 	checkEmpty(ctx, t, store)
-	put(ctx, t, store,
-		token.Token{ID: idB, Status: token.StatusBlocked, GroupID: ""},
-		token.Token{ID: idA, Status: token.StatusAccepted, GroupID: ""},
-		token.Token{ID: idC, Status: token.StatusExpired, GroupID: idA},
+	put(
+		ctx,
+		t,
+		store,
+		token.Token{
+			ID:      idB,
+			Status:  token.StatusBlocked,
+			GroupID: "",
+			Account: token.Account{},
+		},
+		token.Token{
+			ID:      idA,
+			Status:  token.StatusAccepted,
+			GroupID: "",
+			Account: token.Account{},
+		},
+		full(token.StatusExpired),
 	)
 	checkGetIgnoresCase(ctx, t, store)
 
 	// Put with the same ID in another case replaces the token and keeps the
 	// new case.
 	put(ctx, t, store, token.Token{
-		ID: "B", Status: token.StatusInvalid, GroupID: idC,
+		ID:      "B",
+		Status:  token.StatusInvalid,
+		GroupID: idC,
+		Account: token.Account{},
 	})
 	checkList(ctx, t, store, []token.Token{
-		{ID: idA, Status: token.StatusAccepted, GroupID: ""},
-		{ID: "B", Status: token.StatusInvalid, GroupID: idC},
-		{ID: idC, Status: token.StatusExpired, GroupID: idA},
+		{
+			ID:      idA,
+			Status:  token.StatusAccepted,
+			GroupID: "",
+			Account: token.Account{},
+		},
+		{
+			ID:      "B",
+			Status:  token.StatusInvalid,
+			GroupID: idC,
+			Account: token.Account{},
+		},
+		full(token.StatusExpired),
 	})
 	checkDelete(ctx, t, store)
+}
+
+// full returns a token of a driver with every part of an account.
+func full(status token.Status) token.Token {
+	return token.Token{
+		ID: idC, Status: status, GroupID: idA,
+		Account: token.Account{
+			Balance:        "-12.50",
+			Tariff:         `{"currency":"EUR", "tariffId":"T1"}`,
+			EnergyTransfer: "AC_BPT,DC",
+		},
+	}
 }
 
 func checkEmpty(ctx context.Context, t *testing.T, store token.Store) {
@@ -94,7 +132,12 @@ func checkGetIgnoresCase(ctx context.Context, t *testing.T, store token.Store) {
 		t.Fatalf("Get(a) error = %v", err)
 	}
 
-	want := token.Token{ID: idA, Status: token.StatusAccepted, GroupID: ""}
+	want := token.Token{
+		ID:      idA,
+		Status:  token.StatusAccepted,
+		GroupID: "",
+		Account: token.Account{},
+	}
 	if got != want {
 		t.Errorf("Get(a) = %v, want %v", got, want)
 	}

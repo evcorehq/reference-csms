@@ -72,11 +72,21 @@ func LoadAuthority(certFile, keyFile string) (*Authority, error) {
 	}, nil
 }
 
+// Roots returns a pool with the certificate of the Authority, to verify the
+// certificates below it.
+func (a *Authority) Roots() *x509.CertPool {
+	roots := x509.NewCertPool()
+	roots.AddCert(a.certificate)
+
+	return roots
+}
+
 // sign returns the certificate for the subject and the key of request, in PEM.
 // The certificate of the Authority follows when it is not a root: "This can
 // also contain the necessary sub CA certificates" (section 5.1).
 func (a *Authority) sign(
 	request *x509.CertificateRequest,
+	usage x509.ExtKeyUsage,
 	now time.Time,
 ) (string, error) {
 	end := now.Add(Validity)
@@ -91,7 +101,7 @@ func (a *Authority) sign(
 		NotAfter:              end,
 		SignatureAlgorithm:    a.algorithm,
 		KeyUsage:              x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		ExtKeyUsage:           []x509.ExtKeyUsage{usage},
 		BasicConstraintsValid: true,
 	}
 

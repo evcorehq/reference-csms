@@ -20,8 +20,8 @@ const (
 	pending = `{"status":"Pending","interval":5}`
 )
 
-// maxBodyBytes is the largest body the API reads, 1 KiB.
-const maxBodyBytes = 1 << 10
+// maxBodyBytes is the largest body the API reads, 64 KiB.
+const maxBodyBytes = 64 << 10
 
 var errStore = errors.New("store down at db.internal:5432")
 

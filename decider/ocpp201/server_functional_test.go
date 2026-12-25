@@ -86,6 +86,18 @@ func failingServer() *ocpp201.Server {
 	)
 }
 
+// tokenOf returns a token without an account.
+func tokenOf(
+	tokenID token.ID,
+	answer token.Status,
+	group token.ID,
+) token.Token {
+	return token.Token{
+		ID: tokenID, Status: answer, GroupID: group,
+		Account: token.Account{},
+	}
+}
+
 // newServer returns a Server on an in-memory token table with one token of
 // each status. The accepted one is in a group.
 func newServer(t *testing.T) *ocpp201.Server {
@@ -94,10 +106,10 @@ func newServer(t *testing.T) *ocpp201.Server {
 	var tokens token.MemoryStore
 
 	for _, row := range []token.Token{
-		{ID: acceptedToken, Status: token.StatusAccepted, GroupID: group},
-		{ID: "BLOCKED", Status: token.StatusBlocked, GroupID: ""},
-		{ID: "EXPIRED", Status: token.StatusExpired, GroupID: ""},
-		{ID: "INVALID", Status: token.StatusInvalid, GroupID: ""},
+		tokenOf(acceptedToken, token.StatusAccepted, group),
+		tokenOf("BLOCKED", token.StatusBlocked, ""),
+		tokenOf("EXPIRED", token.StatusExpired, ""),
+		tokenOf("INVALID", token.StatusInvalid, ""),
 	} {
 		err := tokens.Put(t.Context(), row)
 		if err != nil {
@@ -331,8 +343,6 @@ func (s signer) SignCertificate(_ context.Context, station, csr string) error {
 
 // A SignCertificateRequest that the signer accepts is Accepted (A02.FR.11).
 // Any other one, and one for a V2GCertificate, is Rejected (A02.FR.12).
-//
-//nolint:revive // the generated names are long
 func TestSignCertificate(t *testing.T) {
 	t.Parallel()
 

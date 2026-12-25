@@ -43,10 +43,30 @@ func newServer(t *testing.T) *ocpp16.Server {
 	var tokens token.MemoryStore
 
 	rows := []token.Token{
-		{ID: acceptedTag, Status: token.StatusAccepted, GroupID: ""},
-		{ID: "BLOCKED", Status: token.StatusBlocked, GroupID: ""},
-		{ID: "EXPIRED", Status: token.StatusExpired, GroupID: ""},
-		{ID: "INVALID", Status: token.StatusInvalid, GroupID: ""},
+		{
+			ID:      acceptedTag,
+			Status:  token.StatusAccepted,
+			GroupID: "",
+			Account: token.Account{},
+		},
+		{
+			ID:      "BLOCKED",
+			Status:  token.StatusBlocked,
+			GroupID: "",
+			Account: token.Account{},
+		},
+		{
+			ID:      "EXPIRED",
+			Status:  token.StatusExpired,
+			GroupID: "",
+			Account: token.Account{},
+		},
+		{
+			ID:      "INVALID",
+			Status:  token.StatusInvalid,
+			GroupID: "",
+			Account: token.Account{},
+		},
 	}
 
 	for _, row := range rows {
@@ -254,7 +274,10 @@ func TestParentIdTag(t *testing.T) {
 		"FLEET-OF-20-CHARACTER": "",
 	} {
 		_ = tokens.Put(t.Context(), token.Token{
-			ID: acceptedTag, Status: token.StatusAccepted, GroupID: group,
+			ID:      acceptedTag,
+			Status:  token.StatusAccepted,
+			GroupID: group,
+			Account: token.Account{},
 		})
 
 		answer, err := server.Authorize(

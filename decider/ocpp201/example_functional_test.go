@@ -24,7 +24,10 @@ func ExampleServer_Authorize() {
 	var tokens token.MemoryStore
 
 	_ = tokens.Put(ctx, token.Token{
-		ID: "04A2B3C4", Status: token.StatusAccepted, GroupID: "FLEET",
+		ID:      "04A2B3C4",
+		Status:  token.StatusAccepted,
+		GroupID: "FLEET",
+		Account: token.Account{},
 	})
 
 	server := ocpp201.NewServer(

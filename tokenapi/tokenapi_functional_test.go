@@ -23,13 +23,16 @@ const (
 	pathCard   = "/tokens/card-1"
 	accepted   = `{"status":"Accepted"}`
 	newline    = "\n"
-	notFound   = `{"error":"token not found"}` + newline
+	account    = `{"status":"Accepted","balance":12.50,` +
+		`"tariff":{"tariffId":"T1","currency":"EUR"},` +
+		`"energyTransfer":["AC_BPT","DC"]}`
+	notFound = `{"error":"token not found"}` + newline
 )
 
 var errStore = errors.New("store down at db.internal:5432")
 
-// maxBodyBytes is the largest body the API reads, 1 KiB.
-const maxBodyBytes = 1 << 10
+// maxBodyBytes is the largest body the API reads, 64 KiB.
+const maxBodyBytes = 64 << 10
 
 // failingStore is a token.Store whose every call fails.
 type failingStore struct{}
@@ -103,6 +106,12 @@ func TestPutGetListDelete(t *testing.T) {
 			`{"id":"B","status":"Accepted","groupId":"G"}` + newline,
 		},
 		{http.MethodDelete, "/tokens/b", "", http.StatusNoContent, ""},
+		// The account of a driver, for OCPP 2.1.
+		{
+			http.MethodPut, "/tokens/D", account, http.StatusOK,
+			`{"id":"D",` + strings.TrimPrefix(account, "{") + newline,
+		},
+		{http.MethodDelete, "/tokens/D", "", http.StatusNoContent, ""},
 		// idTag is case insensitive (OCPP 1.6 section 7.28): the PUT
 		// replaces CARD-1 and keeps the new case.
 		{
@@ -191,6 +200,27 @@ func TestRefusedRequests(t *testing.T) {
 	list, err := tokens.List(t.Context())
 	if err != nil || len(list) != len([]token.Token{}) {
 		t.Errorf("store after refused requests = %v, %v; want empty", list, err)
+	}
+}
+
+// The account of a driver is as the spec writes it.
+func TestRefusedAccounts(t *testing.T) {
+	t.Parallel()
+
+	handler := tokenapi.NewHandler(new(token.MemoryStore))
+
+	for _, member := range []string{
+		`"balance":1.1234567`,
+		`"tariff":{"tariffId":"T1"}`,
+		`"energyTransfer":["steam"]`,
+	} {
+		code, body := call(t, handler, request{
+			http.MethodPut, pathA, `{"status":"Accepted",` + member + `}`,
+			http.StatusBadRequest, "",
+		})
+		if code != http.StatusBadRequest {
+			t.Errorf("%s: code = %d; want 400 (body %q)", member, code, body)
+		}
 	}
 }
 
