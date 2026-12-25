@@ -41,16 +41,6 @@ func (t *theme) summarize(event *events.Event) summary {
 			reply: nil,
 			ink:   t.off,
 		}
-	case *events.Event_CallRefused:
-		return summary{
-			name:  callRefused,
-			parts: present(clean(body.CallRefused.GetAction())),
-			reply: present(
-				clean(body.CallRefused.GetErrorCode()),
-				clean(body.CallRefused.GetErrorDescription()),
-			),
-			ink: t.faulted,
-		}
 	case *events.Event_BootNotification:
 		return t.summarizeBoot(body.BootNotification)
 	case *events.Event_StatusNotification:
@@ -76,10 +66,20 @@ func (t *theme) summarize(event *events.Event) summary {
 	}
 }
 
-// summarizeProgress returns an event about an upload of diagnostics or an
-// update of the firmware.
+// summarizeProgress returns an event about a refused CALL, an upload of
+// diagnostics or an update of the firmware.
 func (t *theme) summarizeProgress(event *events.Event) summary {
 	switch body := event.GetBody().(type) {
+	case *events.Event_CallRefused:
+		return summary{
+			name:  callRefused,
+			parts: present(clean(body.CallRefused.GetAction())),
+			reply: present(
+				clean(body.CallRefused.GetErrorCode()),
+				clean(body.CallRefused.GetErrorDescription()),
+			),
+			ink: t.faulted,
+		}
 	case *events.Event_DiagnosticsStatusNotification:
 		status := body.DiagnosticsStatusNotification.GetStatus()
 
