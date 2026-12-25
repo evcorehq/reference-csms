@@ -9,6 +9,7 @@ import (
 
 	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
+	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/decider/ocpp16"
 	"github.com/evcorehq/reference-csms/token"
@@ -42,10 +43,10 @@ func newServer(t *testing.T) *ocpp16.Server {
 	var tokens token.MemoryStore
 
 	rows := []token.Token{
-		{ID: acceptedTag, Status: token.StatusAccepted},
-		{ID: "BLOCKED", Status: token.StatusBlocked},
-		{ID: "EXPIRED", Status: token.StatusExpired},
-		{ID: "INVALID", Status: token.StatusInvalid},
+		{ID: acceptedTag, Status: token.StatusAccepted, GroupID: ""},
+		{ID: "BLOCKED", Status: token.StatusBlocked, GroupID: ""},
+		{ID: "EXPIRED", Status: token.StatusExpired, GroupID: ""},
+		{ID: "INVALID", Status: token.StatusInvalid, GroupID: ""},
 	}
 
 	for _, row := range rows {
@@ -55,7 +56,7 @@ func newServer(t *testing.T) *ocpp16.Server {
 		}
 	}
 
-	return ocpp16.NewServer(decider.New(&tokens), nil)
+	return ocpp16.NewServer(decider.New(&tokens, new(boot.MemoryStore)), nil)
 }
 
 // idTagStatuses returns each idTag to the AuthorizationStatus (OCPP 1.6
@@ -157,7 +158,7 @@ func TestIdTagInfoErrors(t *testing.T) {
 	t.Parallel()
 
 	broken := ocpp16.NewServer(
-		decider.New(&failingStore{MemoryStore: token.MemoryStore{}}), nil,
+		decider.New(new(failingStore), new(boot.MemoryStore)), nil,
 	)
 
 	for name, call := range idTagCalls() {
@@ -177,25 +178,96 @@ func TestIdTagInfoErrors(t *testing.T) {
 	}
 }
 
-// The Central System accepts a Charge Point that boots and gives it a
-// heartbeat interval (OCPP 1.6 sections 4.2 and 6.3).
+// The answer of a Charge Point that boots is the one the operator set, or
+// Accepted with a heartbeat interval (OCPP 1.6 sections 4.2 and 6.3).
 func TestBootNotification(t *testing.T) {
 	t.Parallel()
 
-	//nolint:exhaustruct_v5 // the required fields of BootNotification.req
-	answer, err := newServer(t).BootNotification(
-		t.Context(), &apidecider.BootNotificationRequest{
-			StationId:         stationID,
-			ChargePointModel:  "Model",
-			ChargePointVendor: "Vendor",
+	const interval = 5
+
+	boots := new(boot.MemoryStore)
+	server := ocpp16.NewServer(decider.New(new(token.MemoryStore), boots), nil)
+
+	for want, answer := range map[types.RegistrationStatus]boot.Answer{
+		types.RegistrationStatus_REGISTRATION_STATUS_ACCEPTED: boot.Default(),
+		types.RegistrationStatus_REGISTRATION_STATUS_PENDING: {
+			Status: boot.StatusPending, Interval: interval,
 		},
+		types.RegistrationStatus_REGISTRATION_STATUS_REJECTED: {
+			Status: boot.StatusRejected, Interval: interval,
+		},
+	} {
+		_ = boots.Put(t.Context(), stationID, answer)
+
+		//nolint:exhaustruct_v5 // the required fields of BootNotification.req
+		got, err := server.BootNotification(
+			t.Context(), &apidecider.BootNotificationRequest{
+				StationId:         stationID,
+				ChargePointModel:  "Model",
+				ChargePointVendor: "Vendor",
+			},
+		)
+		if err != nil || got.GetStatus() != want ||
+			got.GetInterval() != answer.Interval {
+			t.Errorf("BootNotification = %v, %v; want %v", got, err, answer)
+		}
+	}
+}
+
+// failingBoots is a boot.Store whose Get fails.
+type failingBoots struct {
+	boot.MemoryStore
+}
+
+func (*failingBoots) Get(context.Context, string) (boot.Answer, error) {
+	return boot.Answer{}, errStore
+}
+
+func TestBootNotification_StoreFails(t *testing.T) {
+	t.Parallel()
+
+	server := ocpp16.NewServer(
+		decider.New(new(token.MemoryStore), new(failingBoots)), nil,
 	)
 
-	accepted := types.RegistrationStatus_REGISTRATION_STATUS_ACCEPTED
-	if err != nil || answer.GetStatus() != accepted ||
-		answer.GetInterval() != ocpp16.HeartbeatInterval {
-		t.Errorf("BootNotification = %v, %v; want Accepted, interval %d",
-			answer, err, ocpp16.HeartbeatInterval)
+	_, err := server.BootNotification(
+		t.Context(), new(apidecider.BootNotificationRequest),
+	)
+	if status.Code(err) != codes.Unavailable {
+		t.Errorf("BootNotification error = %v; want Unavailable", err)
+	}
+}
+
+// The group of a token is its parentIdTag, when OCPP 1.6 can hold it (section
+// 7.15: 20 characters).
+func TestParentIdTag(t *testing.T) {
+	t.Parallel()
+
+	var tokens token.MemoryStore
+
+	server := ocpp16.NewServer(
+		decider.New(&tokens, new(boot.MemoryStore)), nil,
+	)
+
+	for group, want := range map[token.ID]string{
+		"FLEET":                 "FLEET",
+		"FLEET-OF-20-CHARACTER": "",
+	} {
+		_ = tokens.Put(t.Context(), token.Token{
+			ID: acceptedTag, Status: token.StatusAccepted, GroupID: group,
+		})
+
+		answer, err := server.Authorize(
+			t.Context(), &apidecider.AuthorizeRequest{
+				StationId: stationID, IdTag: acceptedTag,
+			},
+		)
+
+		got := answer.GetIdTagInfo().GetParentIdTag()
+		if err != nil || got != want {
+			t.Errorf("group %s: parentIdTag = %q, %v; want %q",
+				group, got, err, want)
+		}
 	}
 }
 
@@ -259,7 +331,9 @@ func TestSignCertificate(t *testing.T) {
 		"refused":   {signer{}, "bad", rejected},
 		"no signer": {nil, goodCSR, rejected},
 	} {
-		server := ocpp16.NewServer(decider.New(&tokens), test.signer)
+		server := ocpp16.NewServer(
+			decider.New(&tokens, new(boot.MemoryStore)), test.signer,
+		)
 
 		answer, err := server.SignCertificate(
 			t.Context(), &apidecider.SignCertificateRequest{

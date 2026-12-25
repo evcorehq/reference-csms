@@ -11,8 +11,8 @@
 //	                   engine.
 //	OCPP_OPERATOR_API_LISTEN_ADDRESS
 //	                   Optional. Where the HTTP API listens, as host:port:
-//	                   the token API and the operator commands. The default
-//	                   is :8081.
+//	                   the token API, the boot answers and the operator
+//	                   commands. The default is :8081.
 //	OCPP_ENGINE_API_ADDRESS
 //	                   Optional. The engine's API, as host:port, where the
 //	                   operator commands go (gRPC). The default is
@@ -24,7 +24,7 @@
 //	                   Optional. A PEM file with the CAs that signed the
 //	                   certificate of the engine's API. It turns on TLS.
 //	OCPP_DECIDER_LISTEN_ADDRESS
-//	                   Optional. Where the Decider service listens, as
+//	                   Optional. Where the Decider services listen, as
 //	                   host:port. The default is :8082. Point the engine's
 //	                   OCPP_DECIDER_ADDRESS at it.
 //	OCPP_STATION_CA_CERT_FILE, OCPP_STATION_CA_KEY_FILE
@@ -35,13 +35,18 @@
 //	                   SignCertificate.req is Rejected.
 //	OCPP_LOG_LEVEL     Optional. debug, info (the default), warn or error.
 //
-// At start it runs the migrations, opens the token table, and serves two
-// things: an HTTP API with the token API of package
-// github.com/evcorehq/reference-csms/tokenapi and the operator commands of
-// package github.com/evcorehq/reference-csms/commandapi, and the OCPP 1.6
-// Decider service of package
-// github.com/evcorehq/reference-csms/decider/ocpp16 over gRPC, with no
-// TLS. It stops on SIGINT or SIGTERM: it stops taking requests and gives
+// At start it runs the migrations, opens its tables, and serves two things:
+//
+//   - An HTTP API with the token API of package
+//     github.com/evcorehq/reference-csms/tokenapi, the boot answers of
+//     package github.com/evcorehq/reference-csms/bootapi and the operator
+//     commands of package github.com/evcorehq/reference-csms/commandapi.
+//   - The Decider services of OCPP 1.6 and OCPP 2.0.1, of the packages
+//     github.com/evcorehq/reference-csms/decider/ocpp16 and
+//     github.com/evcorehq/reference-csms/decider/ocpp201, over gRPC, with no
+//     TLS.
+//
+// It stops on SIGINT or SIGTERM: it stops taking requests and gives
 // the ones in progress up to 10 seconds to finish.
 package main
 
@@ -61,10 +66,12 @@ import (
 
 	"github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/ocpp16/command"
-	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
+	"github.com/evcorehq/reference-csms/boot"
+	"github.com/evcorehq/reference-csms/bootapi"
 	"github.com/evcorehq/reference-csms/commandapi"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/decider/ocpp16"
+	"github.com/evcorehq/reference-csms/decider/ocpp201"
 	"github.com/evcorehq/reference-csms/engineapi"
 	"github.com/evcorehq/reference-csms/postgres"
 	"github.com/evcorehq/reference-csms/renewal"
@@ -136,6 +143,8 @@ func run(
 	}
 
 	tokens := postgres.NewTokenStore(conn)
+	boots := postgres.NewBootStore(conn)
+	answers := decider.New(tokens, boots)
 
 	engine, err := engineapi.Dial(settings.EngineAPI)
 	if err != nil {
@@ -152,8 +161,11 @@ func run(
 
 	services, err := listen(
 		ctx, settings,
-		apiHandler(tokens, command.NewCommandServiceClient(engine)),
-		ocpp16.NewServer(decider.New(tokens), signer),
+		apiHandler(tokens, boots, engine),
+		deciders{
+			ocpp16:  ocpp16.NewServer(answers, signer),
+			ocpp201: ocpp201.NewServer(answers),
+		},
 	)
 	if err != nil {
 		return err
@@ -225,14 +237,14 @@ func reportRenewal(
 	logger.InfoContext(ctx, "certificate renewed", station)
 }
 
-// listen opens the listeners of the HTTP API (tokens and operator
-// commands), which api serves, and of the Decider service, which answers
-// serves. On a failure it closes what it opened.
+// listen opens the listeners of the HTTP API, which api serves, and of the
+// Decider services, which answers serves. On a failure it closes what it
+// opened.
 func listen(
 	ctx context.Context,
 	settings settings,
 	api http.Handler,
-	answers apidecider.DeciderServiceServer,
+	answers deciders,
 ) ([]service, error) {
 	config := new(net.ListenConfig)
 
@@ -258,17 +270,19 @@ func listen(
 	}, nil
 }
 
-// apiHandler returns the HTTP API: the token API under /tokens and the
-// operator commands under /stations. Any other path goes to the token API,
-// which answers 404 in JSON.
+// apiHandler returns the HTTP API: the token API under /tokens, and the boot
+// answers and the operator commands under /stations. Any other path goes to the
+// token API, which answers 404 in JSON.
 func apiHandler(
 	tokens token.Store,
-	engine command.CommandServiceClient,
+	boots boot.Store,
+	engine grpc.ClientConnInterface,
 ) http.Handler {
 	tokenHandler := tokenapi.NewHandler(tokens)
 
 	mux := http.NewServeMux()
 	mux.Handle("/", tokenHandler)
+	mux.Handle(bootapi.Path, bootapi.NewHandler(boots))
 	mux.Handle("/stations/", commandapi.NewHandler(engine))
 
 	return mux

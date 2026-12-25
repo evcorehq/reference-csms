@@ -6,9 +6,12 @@
 // or a test rig that plays the operator, provisions tokens through it
 // before a driver charges.
 //
-// The API speaks JSON. A token is an object with two members:
+// The API speaks JSON. A token is an object with its id and its status:
 //
 //	{"id": "CARD-1", "status": "Accepted"}
+//
+// A token of a group also has groupId, the parentIdTag of OCPP 1.6 and the
+// groupIdToken of OCPP 2.0.1 and 2.1.
 //
 // The routes are:
 //
@@ -16,7 +19,8 @@
 //	GET    /tokens/{id}  200 with the token, 404 when there is none
 //	PUT    /tokens/{id}  200 with the token it stored: adds the token, or
 //	                     replaces the one with the same id; the body is
-//	                     {"status": "..."}
+//	                     {"status": "..."}, with groupId for a token of a
+//	                     group
 //	DELETE /tokens/{id}  204, 404 when there is none
 //
 // The id in the path is percent-encoded, so an id that holds a slash or a

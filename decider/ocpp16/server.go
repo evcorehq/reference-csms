@@ -6,20 +6,19 @@ import (
 
 	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
+	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/decider"
 	"github.com/evcorehq/reference-csms/token"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// HeartbeatInterval is the interval, in seconds, that BootNotification.conf
-// gives an accepted Charge Point. The spec leaves the value to the Central
-// System (section 6.3, interval).
-const HeartbeatInterval = 60
+// maxIDTag is the longest idTag and parentIdTag (CiString20Type, section 7.15).
+const maxIDTag = 20
 
 // The messages of the gRPC errors the Server returns.
 const (
-	msgStoreFailed = "token store failed"
+	msgStoreFailed = "store failed"
 	msgBadIDTag    = "idTag is not a valid token id"
 )
 
@@ -56,21 +55,35 @@ func NewServer(dec *decider.Decider, signer Signer) *Server {
 	}
 }
 
-// BootNotification accepts the Charge Point with [HeartbeatInterval].
-//
-// The engine calls the Decider only for a Charge Point it admitted by its
-// identity, so the Server keeps no station table of its own. In M1 the
-// engine admits every identity that connects, so every Charge Point is
-// Accepted; "known stations only" holds once the engine refuses unknown
-// identities through its Administration API.
-func (*Server) BootNotification(
-	context.Context,
-	*apidecider.BootNotificationRequest,
+// BootNotification gives the Charge Point the answer that the operator set, or
+// Accepted (package boot).
+func (s *Server) BootNotification(
+	ctx context.Context,
+	request *apidecider.BootNotificationRequest,
 ) (*apidecider.BootNotificationResponse, error) {
+	answer, err := s.decider.Boot(ctx, request.GetStationId())
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, msgStoreFailed)
+	}
+
 	return &apidecider.BootNotificationResponse{
-		Status:   types.RegistrationStatus_REGISTRATION_STATUS_ACCEPTED,
-		Interval: HeartbeatInterval,
+		Status:   registrationStatus(answer.Status),
+		Interval: answer.Interval,
 	}, nil
+}
+
+// registrationStatus returns the OCPP 1.6 RegistrationStatus (section 7.35) of
+// a boot status.
+func registrationStatus(answer boot.Status) types.RegistrationStatus {
+	//nolint:exhaustive // StatusRejected takes the default: Rejected
+	switch answer {
+	case boot.StatusAccepted:
+		return types.RegistrationStatus_REGISTRATION_STATUS_ACCEPTED
+	case boot.StatusPending:
+		return types.RegistrationStatus_REGISTRATION_STATUS_PENDING
+	default:
+		return types.RegistrationStatus_REGISTRATION_STATUS_REJECTED
+	}
 }
 
 // Authorize answers the idTagInfo of the idTag.
@@ -166,16 +179,26 @@ func (s *Server) idTagInfo(
 	switch {
 	case err == nil:
 	case errors.Is(err, decider.ErrUnknownToken):
-		found = token.StatusInvalid
+		found.Status = token.StatusInvalid
 	default:
 		return nil, status.Error(codes.Unavailable, msgStoreFailed)
 	}
 
 	return &types.IdTagInfo{
 		ExpiryDate:  nil,
-		ParentIdTag: nil,
-		Status:      authorizationStatus(found),
+		ParentIdTag: parentIDTag(found.GroupID),
+		Status:      authorizationStatus(found.Status),
 	}, nil
+}
+
+// parentIDTag returns the parentIdTag of a group, or nil for no group. A
+// group id that is too long for OCPP 1.6 counts as none.
+func parentIDTag(group token.ID) *string {
+	if group == "" || len(group) > maxIDTag {
+		return nil
+	}
+
+	return new(group.String())
 }
 
 // authorizationStatus returns the OCPP 1.6 AuthorizationStatus (section

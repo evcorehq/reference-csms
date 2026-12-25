@@ -5,17 +5,21 @@ package commandapi_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"testing"
 
+	"github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/ocpp16/command"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
 	"github.com/evcorehq/reference-csms/commandapi"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -47,84 +51,96 @@ const (
 // errNoAnswer reports a fake engine with no answer of the right type.
 var errNoAnswer = errors.New("fake engine: no answer of this type")
 
-// fakeEngine is a command.CommandServiceClient that keeps the last request
-// and answers with answer and err. Only the methods the tests call are
-// written; the embedded nil interface panics on any other.
+// The subprotocols of a station.
+const (
+	ocpp16  = "ocpp1.6"
+	ocpp201 = "ocpp2.0.1"
+)
+
+// fakeEngine is a connection to an engine whose station uses the subprotocol
+// version. It keeps the last command, and answers it with answer, in protobuf
+// JSON, and err.
 type fakeEngine struct {
-	command.CommandServiceClient
+	grpc.ClientConnInterface
 
-	answer  proto.Message
-	err     error
-	request proto.Message
+	request    proto.Message
+	err        error
+	stationErr error
+	version    string
+	answer     string
+	method     string
 }
 
-func (f *fakeEngine) Reset(
+func (f *fakeEngine) Invoke(
 	_ context.Context,
-	request *command.ResetRequest,
+	method string,
+	args, reply any,
 	_ ...grpc.CallOption,
-) (*command.ResetResponse, error) {
-	f.request = request
-	answer, ok := f.answer.(*command.ResetResponse)
+) error {
+	if station, ok := reply.(*admin.GetStationResponse); ok {
+		station.Station = new(admin.Station)
+		station.Station.Subprotocol = f.version
 
-	if !ok && f.err == nil {
-		return nil, errNoAnswer
+		return f.stationErr
 	}
 
-	return answer, f.err
-}
+	request, isRequest := args.(proto.Message)
+	answer, isAnswer := reply.(proto.Message)
 
-func (f *fakeEngine) RemoteStartTransaction(
-	_ context.Context,
-	request *command.RemoteStartTransactionRequest,
-	_ ...grpc.CallOption,
-) (*command.RemoteStartTransactionResponse, error) {
-	f.request = request
-	answer, ok := f.answer.(*command.RemoteStartTransactionResponse)
-
-	if !ok && f.err == nil {
-		return nil, errNoAnswer
+	if !isRequest || !isAnswer {
+		return errNoAnswer
 	}
 
-	return answer, f.err
-}
-
-func (f *fakeEngine) GetConfiguration(
-	_ context.Context,
-	request *command.GetConfigurationRequest,
-	_ ...grpc.CallOption,
-) (*command.GetConfigurationResponse, error) {
+	f.method = path.Base(method)
 	f.request = request
-	answer, ok := f.answer.(*command.GetConfigurationResponse)
 
-	if !ok && f.err == nil {
-		return nil, errNoAnswer
+	err := protojson.Unmarshal([]byte(f.answer), answer)
+	if err != nil {
+		return fmt.Errorf("fake engine: %w", err)
 	}
 
-	return answer, f.err
+	return f.err
 }
 
-func (f *fakeEngine) UnlockConnector(
-	_ context.Context,
-	request *command.UnlockConnectorRequest,
-	_ ...grpc.CallOption,
-) (*command.UnlockConnectorResponse, error) {
-	f.request = request
-	answer, ok := f.answer.(*command.UnlockConnectorResponse)
-
-	if !ok && f.err == nil {
-		return nil, errNoAnswer
-	}
-
-	return answer, f.err
-}
-
-// answering returns a fake engine that answers with answer.
-func answering(answer proto.Message) *fakeEngine {
+// newEngine returns a fake engine that answers with answer.
+func newEngine(version, answer string) *fakeEngine {
 	return &fakeEngine{
-		CommandServiceClient: nil,
-		answer:               answer,
-		err:                  nil,
-		request:              nil,
+		ClientConnInterface: nil,
+		request:             nil,
+		err:                 nil,
+		stationErr:          nil,
+		version:             version,
+		answer:              answer,
+		method:              "",
+	}
+}
+
+// answering returns a fake engine that answers with answer to the commands of
+// an OCPP 1.6 station.
+func answering(t *testing.T, answer proto.Message) *fakeEngine {
+	t.Helper()
+
+	text, err := protojson.Marshal(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return newEngine(ocpp16, string(text))
+}
+
+// wantRequest checks that the engine got a message with the content of want.
+func wantRequest(t *testing.T, engine *fakeEngine, want proto.Message) {
+	t.Helper()
+
+	got := want.ProtoReflect().New().Interface()
+
+	encoded, err := proto.Marshal(engine.request)
+	if err == nil {
+		err = proto.Unmarshal(encoded, got)
+	}
+
+	if err != nil || !proto.Equal(got, want) {
+		t.Errorf("engine got %v, %v; want %v", got, err, want)
 	}
 }
 
@@ -157,7 +173,7 @@ func post(
 func TestReset(t *testing.T) {
 	t.Parallel()
 
-	engine := answering(&command.ResetResponse{
+	engine := answering(t, &command.ResetResponse{
 		Status: command.ResetStatus_RESET_STATUS_ACCEPTED,
 	})
 
@@ -166,13 +182,10 @@ func TestReset(t *testing.T) {
 		t.Fatalf("POST Reset = %d %q; want 200 Accepted", code, body)
 	}
 
-	want := &command.ResetRequest{
+	wantRequest(t, engine, &command.ResetRequest{
 		StationId: stationID,
 		Type:      command.ResetType_RESET_TYPE_SOFT,
-	}
-	if !proto.Equal(engine.request, want) {
-		t.Errorf("engine got %v; want %v", engine.request, want)
-	}
+	})
 }
 
 // RemoteStartTransaction.req with a charging profile (OCPP 1.6 sections
@@ -180,7 +193,7 @@ func TestReset(t *testing.T) {
 func TestRemoteStartTransaction(t *testing.T) {
 	t.Parallel()
 
-	engine := answering(&command.RemoteStartTransactionResponse{
+	engine := answering(t, &command.RemoteStartTransactionResponse{
 		Status: command.RemoteStartStopStatus_REMOTE_START_STOP_STATUS_REJECTED,
 	})
 
@@ -218,9 +231,7 @@ func TestRemoteStartTransaction(t *testing.T) {
 		},
 	}
 
-	if !proto.Equal(engine.request, want) {
-		t.Errorf("engine got %v; want %v", engine.request, want)
-	}
+	wantRequest(t, engine, want)
 }
 
 // GetConfiguration.conf (OCPP 1.6 sections 6.24 and 7.18): lists and
@@ -230,7 +241,7 @@ func TestGetConfiguration(t *testing.T) {
 	t.Parallel()
 
 	value := "60"
-	engine := answering(&command.GetConfigurationResponse{
+	engine := answering(t, &command.GetConfigurationResponse{
 		ConfigurationKey: []*command.KeyValue{
 			{Key: "HeartbeatInterval", Readonly: false, Value: &value},
 		},
@@ -253,7 +264,7 @@ func TestGetConfiguration(t *testing.T) {
 func TestUnlockConnector(t *testing.T) {
 	t.Parallel()
 
-	engine := answering(&command.UnlockConnectorResponse{
+	engine := answering(t, &command.UnlockConnectorResponse{
 		Status: command.UnlockStatus_UNLOCK_STATUS_UNLOCK_FAILED,
 	})
 
@@ -318,7 +329,7 @@ func TestRefusedRequests(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range refusedRequests() {
-		engine := answering(&command.ResetResponse{
+		engine := answering(t, &command.ResetResponse{
 			Status: command.ResetStatus_RESET_STATUS_ACCEPTED,
 		})
 
@@ -341,7 +352,7 @@ func TestUnsetEnumInConf(t *testing.T) {
 	t.Parallel()
 
 	//nolint:exhaustruct_v5 // Status left unset on purpose
-	engine := answering(&command.ResetResponse{})
+	engine := answering(t, &command.ResetResponse{})
 
 	code, body := post(t, engine, http.MethodPost, pathReset, softReset)
 	if code != http.StatusBadGateway || strings.Contains(body, "Unspecified") {
@@ -366,7 +377,7 @@ func TestEngineErrors(t *testing.T) {
 	}
 
 	for grpcCode, want := range tests {
-		engine := answering(nil)
+		engine := newEngine(ocpp16, emptyJSON)
 		engine.err = status.Error(grpcCode, "engine says no")
 
 		code, body := post(t, engine, http.MethodPost, pathReset, softReset)
@@ -378,6 +389,42 @@ func TestEngineErrors(t *testing.T) {
 				body,
 				want,
 			)
+		}
+	}
+}
+
+// The version of a station comes from the engine. A station that the engine
+// does not know, or that never connected, gets no command.
+func TestStationVersion(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		err     error
+		version string
+		want    int
+	}{
+		"unknown station": {
+			err:     status.Error(codes.NotFound, "none"),
+			version: "", want: http.StatusNotFound,
+		},
+		"engine away": {
+			err:     status.Error(codes.Unavailable, "away"),
+			version: "", want: http.StatusServiceUnavailable,
+		},
+		"never connected": {
+			err: nil, version: "", want: http.StatusServiceUnavailable,
+		},
+		"other version": {
+			err: nil, version: "ocpp9", want: http.StatusNotFound,
+		},
+	} {
+		engine := newEngine(test.version, emptyJSON)
+		engine.stationErr = test.err
+
+		code, body := post(t, engine, http.MethodPost, pathReset, softReset)
+		if code != test.want || engine.request != nil {
+			t.Errorf("%s: answer = %d %q; want %d and no command",
+				name, code, body, test.want)
 		}
 	}
 }

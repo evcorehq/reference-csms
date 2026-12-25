@@ -98,8 +98,8 @@ linters:
             - github.com/jackc/pgx/v5
             # The migration runner (ADR 0004).
             - github.com/golang-migrate/migrate/v4
-            # The Decider API of OCPP 1.6 and the gRPC server that serves
-            # it (ADR 0014 and 0016 in evcorehq/ocpp).
+            # The Decider APIs and the gRPC server that serves
+            # them (ADR 0014 and 0016 in evcorehq/ocpp).
             - github.com/evcorehq/ocppapi
             - google.golang.org/grpc
             # protojson and protoreflect, for the operator commands: the

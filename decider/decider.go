@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/evcorehq/reference-csms/boot"
 	"github.com/evcorehq/reference-csms/token"
 )
 
@@ -19,31 +20,48 @@ import (
 var ErrUnknownToken = errors.New("decider: unknown token")
 
 // Decider gives the business answers of the reference CSMS. Build it with
-// [New]. It is safe for concurrent use when its [token.Store] is.
+// [New]. It is safe for concurrent use when its stores are.
 type Decider struct {
 	tokens token.Store
+	boots  boot.Store
 }
 
-// New returns a Decider that reads the token table from tokens.
-func New(tokens token.Store) *Decider {
-	return &Decider{tokens: tokens}
+// New returns a Decider that reads the token table from tokens and the boot
+// answers from boots.
+func New(tokens token.Store, boots boot.Store) *Decider {
+	return &Decider{tokens: tokens, boots: boots}
 }
 
-// Authorize returns the authorization status of the identifier tokenID, as
-// the token table holds it. It returns [ErrUnknownToken] when the table has
-// no such token, and the store's error, wrapped, when the store fails.
+// Boot returns the answer that the station gets when it boots, or the error of
+// the store, wrapped.
+func (d *Decider) Boot(
+	ctx context.Context,
+	stationID string,
+) (boot.Answer, error) {
+	answer, err := d.boots.Get(ctx, stationID)
+	if err != nil {
+		return boot.Answer{}, fmt.Errorf("decider: boot: %w", err)
+	}
+
+	return answer, nil
+}
+
+// Authorize returns the token with the identifier tokenID, as the token table
+// holds it: its authorization status and its group. It returns
+// [ErrUnknownToken] when the table has no such token, and the store's error,
+// wrapped, when the store fails.
 func (d *Decider) Authorize(
 	ctx context.Context,
 	tokenID token.ID,
-) (token.Status, error) {
+) (token.Token, error) {
 	found, err := d.tokens.Get(ctx, tokenID)
 	if errors.Is(err, token.ErrNotFound) {
-		return "", ErrUnknownToken
+		return token.Token{}, ErrUnknownToken
 	}
 
 	if err != nil {
-		return "", fmt.Errorf("decider: authorize: %w", err)
+		return token.Token{}, fmt.Errorf("decider: authorize: %w", err)
 	}
 
-	return found.Status, nil
+	return found, nil
 }

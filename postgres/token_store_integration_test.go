@@ -44,13 +44,14 @@ func TestTokenStoreRejectsWhatTheTableForbids(t *testing.T) {
 	store, _ := newStore(t)
 
 	for _, tok := range []token.Token{
-		{ID: "", Status: token.StatusAccepted},
+		{ID: "", Status: token.StatusAccepted, GroupID: ""},
 		{
-			ID:     token.ID(strings.Repeat("a", tooLong)),
-			Status: token.StatusAccepted,
+			ID:      token.ID(strings.Repeat("a", tooLong)),
+			Status:  token.StatusAccepted,
+			GroupID: "",
 		},
-		{ID: cardID, Status: "ConcurrentTx"},
-		{ID: "caf\u00e9", Status: token.StatusAccepted},
+		{ID: cardID, Status: "ConcurrentTx", GroupID: ""},
+		{ID: "caf\u00e9", Status: token.StatusAccepted, GroupID: ""},
 	} {
 		err := store.Put(t.Context(), tok)
 		if err == nil {
@@ -121,7 +122,9 @@ func TestTokenStoreDatabaseErrors(t *testing.T) {
 		t.Errorf("Get error = %v, want a database error", err)
 	}
 
-	err = store.Put(ctx, token.Token{ID: cardID, Status: token.StatusAccepted})
+	err = store.Put(ctx, token.Token{
+		ID: cardID, Status: token.StatusAccepted, GroupID: "",
+	})
 	if err == nil {
 		t.Error("Put error = nil, want a database error")
 	}

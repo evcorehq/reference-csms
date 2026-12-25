@@ -10,6 +10,15 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `decider.New` takes a `boot.Store` too, and `Decider.Authorize` returns the
+  `token.Token`, not only its status.
+- `token.Token` and `tokenapi.Token` have a `GroupID`.
+- `commandapi.NewHandler` takes the connection to the engine
+  (`grpc.ClientConnInterface`), because it serves two versions of the Command
+  API. A station that the engine does not have is 404, and one that never
+  connected is 503.
+- `decider/ocpp16.HeartbeatInterval` is gone: the interval comes from package
+  `boot`.
 - `decider/ocpp16.NewServer` takes a `Signer`, which gets the Certificate
   Signing Requests signed. Pass nil to reject them.
 - `OCPP_ENGINE_API_TOKEN` is required in both programs: the engine asks for a
@@ -24,6 +33,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- OCPP 2.0.1. The new package `decider/ocpp201` serves its Decider API next to
+  the one of OCPP 1.6, and `commandapi` sends its operations to a station
+  whose last connection used it.
+- The operator sets the answer that a station gets when it boots, with
+  `/stations/{id}/boot-notification` (new packages `boot` and `bootapi`).
+- A token can have a group: parentIdTag in OCPP 1.6, groupIdToken in OCPP
+  2.0.1.
 - Certificate renewal (OCPP 1.6 Security Whitepaper, use cases A02 and A03).
   The new package `renewal` checks the Certificate Signing Request of a Charge
   Point, signs it with a test Certificate Authority and sends the certificate.

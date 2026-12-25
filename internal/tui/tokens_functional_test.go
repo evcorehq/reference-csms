@@ -25,7 +25,7 @@ func withTable(t *testing.T, tokens map[token.ID]token.Status) *Model {
 
 	for tokenID, status := range tokens {
 		err := store.Put(
-			t.Context(), token.Token{ID: tokenID, Status: status},
+			t.Context(), token.Token{ID: tokenID, Status: status, GroupID: ""},
 		)
 		if err != nil {
 			t.Fatalf("Put = %v", err)

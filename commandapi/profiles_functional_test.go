@@ -3,18 +3,10 @@
 package commandapi_test
 
 import (
-	"context"
-	"fmt"
 	"maps"
 	"net/http"
-	"net/http/httptest"
-	"path"
-	"strings"
 	"testing"
 
-	"github.com/evcorehq/ocppapi/ocpp16/command"
-	"github.com/evcorehq/reference-csms/commandapi"
-	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -22,40 +14,6 @@ import (
 
 // rejectedConf is a .conf with the status Rejected.
 const rejectedConf = `{"status":"Rejected"}`
-
-// fakeConn is a connection to an engine that keeps the last RPC and answers
-// it with answer, in protobuf JSON.
-type fakeConn struct {
-	grpc.ClientConnInterface
-
-	answer  string
-	method  string
-	request proto.Message
-}
-
-func (f *fakeConn) Invoke(
-	_ context.Context,
-	method string,
-	args, reply any,
-	_ ...grpc.CallOption,
-) error {
-	request, isRequest := args.(proto.Message)
-	answer, isAnswer := reply.(proto.Message)
-
-	if !isRequest || !isAnswer {
-		return errNoAnswer
-	}
-
-	f.method = path.Base(method)
-	f.request = request
-
-	err := protojson.Unmarshal([]byte(f.answer), answer)
-	if err != nil {
-		return fmt.Errorf("fake engine: %w", err)
-	}
-
-	return nil
-}
 
 // exchange is one operation: the .req and .conf payloads as the spec writes
 // them, and as the Command API holds them, in protobuf JSON.
@@ -269,7 +227,7 @@ func TestSmartChargingOperations(t *testing.T) {
 	for action, want := range smartChargingExchanges() {
 		t.Run(action, func(t *testing.T) {
 			t.Parallel()
-			checkExchange(t, action, want)
+			checkExchange(t, ocpp16, action, want)
 		})
 	}
 }
@@ -282,7 +240,7 @@ func TestOtherProfiles(t *testing.T) {
 	for action, want := range exchanges() {
 		t.Run(action, func(t *testing.T) {
 			t.Parallel()
-			checkExchange(t, action, want)
+			checkExchange(t, ocpp16, action, want)
 		})
 	}
 }
@@ -296,31 +254,23 @@ func TestSecurityOperations(t *testing.T) {
 	for action, want := range all {
 		t.Run(action, func(t *testing.T) {
 			t.Parallel()
-			checkExchange(t, action, want)
+			checkExchange(t, ocpp16, action, want)
 		})
 	}
 }
 
 // checkExchange sends the .req of action and checks what the engine got and
 // what the API answered.
-func checkExchange(t *testing.T, action string, want exchange) {
+func checkExchange(
+	t *testing.T, version, action string, want exchange,
+) {
 	t.Helper()
 
-	engine := &fakeConn{
-		ClientConnInterface: nil, answer: want.protoConf,
-		method: "", request: nil,
-	}
-	recorder := httptest.NewRecorder()
+	engine := newEngine(version, want.protoConf)
 
-	commandapi.NewHandler(command.NewCommandServiceClient(engine)).ServeHTTP(
-		recorder,
-		httptest.NewRequestWithContext(t.Context(), http.MethodPost,
-			stationPath+action, strings.NewReader(want.req)),
-	)
-
-	body := recorder.Body.String()
-	if recorder.Code != http.StatusOK || body != want.conf+newline {
-		t.Fatalf("answer = %d %q; want 200 %q", recorder.Code, body, want.conf)
+	code, body := post(t, engine, http.MethodPost, stationPath+action, want.req)
+	if code != http.StatusOK || body != want.conf+newline {
+		t.Fatalf("answer = %d %q; want 200 %q", code, body, want.conf)
 	}
 
 	if engine.method != action {
@@ -344,5 +294,60 @@ func checkExchange(t *testing.T, action string, want exchange) {
 
 	if !proto.Equal(engine.request, wantRequest) {
 		t.Errorf("engine got %v; want %v", engine.request, wantRequest)
+	}
+}
+
+// exchanges201 holds operations of OCPP 2.0.1. The fields of the two differ
+// in what the payload converter does: enumerations, nested objects, a
+// decimal, customData, an empty list and an enumeration that is not set.
+func exchanges201() map[string]exchange {
+	const notFound = "GET_INSTALLED_CERTIFICATE_STATUS_ENUM_TYPE_NOT_FOUND"
+
+	return map[string]exchange{
+		"SetVariables": {
+			req: `{"setVariableData":[{"attributeType":"Target",` +
+				`"attributeValue":"5","component":{"name":"OCPPCommCtrlr",` +
+				`"customData":{"vendorId":"com.example","n":1.50}},` +
+				`"variable":{"name":"HeartbeatInterval"}}]}`,
+			protoReq: `"setVariableData":[{"attributeType":` +
+				`"ATTRIBUTE_ENUM_TYPE_TARGET","attributeValue":"5",` +
+				`"component":{"name":"OCPPCommCtrlr","customData":` +
+				`"{\"n\":1.50,\"vendorId\":\"com.example\"}"},` +
+				`"variable":{"name":"HeartbeatInterval"}}]`,
+			protoConf: `{"setVariableResult":[{"attributeStatus":` +
+				`"SET_VARIABLE_STATUS_ENUM_TYPE_REBOOT_REQUIRED",` +
+				`"component":{"name":"OCPPCommCtrlr"},` +
+				`"variable":{"name":"HeartbeatInterval"}}],` +
+				`"customData":"{\"vendorId\":\"com.example\"}"}`,
+			conf: `{"customData":{"vendorId":"com.example"},` +
+				`"setVariableResult":[{"attributeStatus":"RebootRequired",` +
+				`"component":{"name":"OCPPCommCtrlr"},` +
+				`"variable":{"name":"HeartbeatInterval"}}]}`,
+		},
+		"CostUpdated": {
+			req:       `{"totalCost":12.340,"transactionId":"T1"}`,
+			protoReq:  `"totalCost":"12.340","transactionId":"T1"`,
+			protoConf: emptyJSON,
+			conf:      emptyJSON,
+		},
+		"GetInstalledCertificateIds": {
+			req:       emptyJSON,
+			protoReq:  ``,
+			protoConf: `{"status":"` + notFound + `"}`,
+			conf:      `{"status":"NotFound"}`,
+		},
+	}
+}
+
+// A station whose last connection used OCPP 2.0.1 gets the commands of OCPP
+// 2.0.1.
+func TestOCPP201(t *testing.T) {
+	t.Parallel()
+
+	for action, want := range exchanges201() {
+		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+			checkExchange(t, ocpp201, action, want)
+		})
 	}
 }

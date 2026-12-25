@@ -24,7 +24,9 @@ func ExampleMemoryStore() {
 
 	var tokens token.MemoryStore
 
-	_ = tokens.Put(ctx, token.Token{ID: cardID, Status: token.StatusAccepted})
+	_ = tokens.Put(ctx, token.Token{
+		ID: cardID, Status: token.StatusAccepted, GroupID: "",
+	})
 
 	got, err := tokens.Get(ctx, "04e91c2a8b6f80")
 	fmt.Println(got.ID, got.Status, err)

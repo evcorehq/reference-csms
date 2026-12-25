@@ -8,7 +8,8 @@ import (
 	"net"
 	"net/http"
 
-	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
+	decider16 "github.com/evcorehq/ocppapi/ocpp16/decider"
+	decider201 "github.com/evcorehq/ocppapi/ocpp201/decider"
 	"google.golang.org/grpc"
 )
 
@@ -54,13 +55,20 @@ func httpService(
 	}
 }
 
-// deciderService returns the service of the OCPP 1.6 Decider on listener.
+// deciders holds the Decider service of each OCPP version.
+type deciders struct {
+	ocpp16  decider16.DeciderServiceServer
+	ocpp201 decider201.DeciderServiceServer
+}
+
+// deciderService returns the service of the Deciders on listener.
 func deciderService(
 	listener net.Listener,
-	answers apidecider.DeciderServiceServer,
+	answers deciders,
 ) service {
 	server := grpc.NewServer()
-	apidecider.RegisterDeciderServiceServer(server, answers)
+	decider16.RegisterDeciderServiceServer(server, answers.ocpp16)
+	decider201.RegisterDeciderServiceServer(server, answers.ocpp201)
 
 	return service{
 		serve: server.Serve,

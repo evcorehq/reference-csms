@@ -16,7 +16,10 @@ import (
 func TestMigrationsAreTheReleasedOnes(t *testing.T) {
 	t.Parallel()
 
-	want := []string{"migrations/0001_token.up.sql"}
+	want := []string{
+		"migrations/0001_token.up.sql",
+		"migrations/0002_group_and_boot.up.sql",
+	}
 
 	got, err := fs.Glob(migrations, migrationsDir+"/*")
 	if err != nil || !slices.Equal(got, want) {
