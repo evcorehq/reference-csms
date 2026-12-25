@@ -54,6 +54,17 @@ func TestSummarizeStation(t *testing.T) {
 			reported(1, available, noError),
 			"StatusNotification", "connector 1   Available",
 		},
+		{
+			&events.Event{Body: &events.Event_CallRefused{
+				CallRefused: &events.CallRefused{
+					Action: "Heartbeat", UniqueId: "7", Payload: `{"a":1}`,
+					ErrorCode:        "FormationViolation",
+					ErrorDescription: "a: not allowed",
+				},
+			}},
+			callRefused,
+			"Heartbeat   FormationViolation   a: not allowed",
+		},
 	})
 }
 
