@@ -65,7 +65,9 @@ func commandSection(action string) string {
 		"UnlockConnector":        "5.18",
 		"UpdateFirmware":         "5.19",
 
+		"CertificateSigned":          "A02",
 		"DeleteCertificate":          "M04",
+		"ExtendedTriggerMessage":     "A02",
 		"GetInstalledCertificateIds": "M03",
 		"GetLog":                     retrieveLog,
 		"InstallCertificate":         "M05",

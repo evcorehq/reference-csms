@@ -27,6 +27,12 @@
 //	                   Optional. Where the Decider service listens, as
 //	                   host:port. The default is :8082. Point the engine's
 //	                   OCPP_DECIDER_ADDRESS at it.
+//	OCPP_STATION_CA_CERT_FILE, OCPP_STATION_CA_KEY_FILE
+//	                   Optional, both or neither. PEM files with the
+//	                   certificate and the private key of a test Certificate
+//	                   Authority, which signs the new certificates of the
+//	                   Charge Points. Without them every
+//	                   SignCertificate.req is Rejected.
 //	OCPP_LOG_LEVEL     Optional. debug, info (the default), warn or error.
 //
 // At start it runs the migrations, opens the token table, and serves two
@@ -49,16 +55,22 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/ocpp16/command"
+	apidecider "github.com/evcorehq/ocppapi/ocpp16/decider"
 	"github.com/evcorehq/reference-csms/commandapi"
 	"github.com/evcorehq/reference-csms/decider"
+	"github.com/evcorehq/reference-csms/decider/ocpp16"
 	"github.com/evcorehq/reference-csms/engineapi"
 	"github.com/evcorehq/reference-csms/postgres"
+	"github.com/evcorehq/reference-csms/renewal"
 	"github.com/evcorehq/reference-csms/token"
 	"github.com/evcorehq/reference-csms/tokenapi"
+	"google.golang.org/grpc"
 )
 
 // exitFailure is the exit code when the program cannot start.
@@ -132,8 +144,16 @@ func run(
 
 	defer func() { _ = engine.Close() }()
 
+	signer, stopSigner, err := startSigner(ctx, logger, settings, engine)
+	if err != nil {
+		return err
+	}
+	defer stopSigner()
+
 	services, err := listen(
-		ctx, settings, tokens, command.NewCommandServiceClient(engine),
+		ctx, settings,
+		apiHandler(tokens, command.NewCommandServiceClient(engine)),
+		ocpp16.NewServer(decider.New(tokens), signer),
 	)
 	if err != nil {
 		return err
@@ -142,14 +162,77 @@ func run(
 	return serve(ctx, logger, services...)
 }
 
+// startSigner starts the renewal of the certificates of the Charge Points,
+// and returns the function that stops it. Without a Certificate Authority in
+// the settings there is no signer.
+//
+//nolint:ireturn // nil when there is no Certificate Authority
+func startSigner(
+	ctx context.Context,
+	logger *slog.Logger,
+	settings settings,
+	engine grpc.ClientConnInterface,
+) (ocpp16.Signer, func(), error) {
+	if settings.StationCACertFile == "" {
+		return nil, func() {}, nil
+	}
+
+	authority, err := renewal.LoadAuthority(
+		settings.StationCACertFile, settings.StationCAKeyFile,
+	)
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the error names the file
+	}
+
+	renewer := renewal.New(
+		authority,
+		admin.NewAdministrationServiceClient(engine),
+		command.NewCommandServiceClient(engine),
+	)
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	var running sync.WaitGroup
+
+	running.Go(func() {
+		renewer.Run(ctx, func(stationID string, err error) {
+			reportRenewal(ctx, logger, stationID, err)
+		})
+	})
+
+	return renewer, func() {
+		cancel()
+		running.Wait()
+	}, nil
+}
+
+// reportRenewal logs the end of a renewal.
+func reportRenewal(
+	ctx context.Context,
+	logger *slog.Logger,
+	stationID string,
+	err error,
+) {
+	station := slog.String("station", stationID)
+
+	if err != nil {
+		logger.WarnContext(ctx, "certificate not renewed", station,
+			slog.Any("error", err))
+
+		return
+	}
+
+	logger.InfoContext(ctx, "certificate renewed", station)
+}
+
 // listen opens the listeners of the HTTP API (tokens and operator
-// commands) and of the Decider service, on the token table tokens and the
-// engine's Command API. On a failure it closes what it opened.
+// commands), which api serves, and of the Decider service, which answers
+// serves. On a failure it closes what it opened.
 func listen(
 	ctx context.Context,
 	settings settings,
-	tokens token.Store,
-	engine command.CommandServiceClient,
+	api http.Handler,
+	answers apidecider.DeciderServiceServer,
 ) ([]service, error) {
 	config := new(net.ListenConfig)
 
@@ -170,8 +253,8 @@ func listen(
 	}
 
 	return []service{
-		httpService(ctx, "api", apiListener, apiHandler(tokens, engine)),
-		deciderService(deciderListener, decider.New(tokens)),
+		httpService(ctx, "api", apiListener, api),
+		deciderService(deciderListener, answers),
 	}, nil
 }
 

@@ -70,6 +70,7 @@ docker run -p 8081:8081 -p 8082:8082 -e OCPP_ENGINE_API_TOKEN -e OCPP_DATABASE_U
 | `OCPP_ENGINE_API_TOKEN` | Yes | The token of the engine's API: the same value as the engine's `OCPP_API_TOKEN` |
 | `OCPP_ENGINE_API_CA_FILE` | No | PEM file with the CAs that signed the certificate of the engine's API. It turns on TLS |
 | `OCPP_DECIDER_LISTEN_ADDRESS` | No | Where the OCPP 1.6 Decider service listens (gRPC, no TLS), as `host:port`. Default `:8082`. Point the engine's `OCPP_DECIDER_ADDRESS` at it |
+| `OCPP_STATION_CA_CERT_FILE`, `OCPP_STATION_CA_KEY_FILE` | No | PEM files with the certificate and the private key of a test Certificate Authority, which signs the new certificates of the Charge Points. Set both, or neither: then every `SignCertificate.req` is Rejected |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
 ### Terminal UI
@@ -143,10 +144,11 @@ What runs today:
 | Token table | [`token`](token) | The token type (printable ASCII, case insensitive), the `Store` port and an in-memory store |
 | PostgreSQL store | [`postgres`](postgres) | Migrations and the token table, with sqlc |
 | Decider logic | [`decider`](decider) | Answers the authorization of an idTag or idToken from the token table |
-| Decider service | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification Accepted (heartbeat interval 60 s), idTagInfo of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId |
+| Decider service | [`decider/ocpp16`](decider/ocpp16) | The OCPP 1.6 DeciderService of `ocppapi` over gRPC: BootNotification Accepted (heartbeat interval 60 s), idTagInfo of Authorize, StartTransaction and StopTransaction from the token table (unknown idTag: Invalid), DataTransfer UnknownVendorId, SignCertificate Accepted when `renewal` accepts the request |
 | Token API | [`tokenapi`](tokenapi) | Add, change, read, list and remove tokens over HTTP, in JSON |
 | Engine connection | [`engineapi`](engineapi) | The gRPC connection to the engine's APIs, with its token and TLS. Any Go CSMS can use it |
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's `.req` payload: the operations the Central System sends, through the engine's OCPP 1.6 Command API; the answer is the station's `.conf` payload |
+| Certificate renewal | [`renewal`](renewal) | Checks the Certificate Signing Request of a Charge Point, signs it with a test Certificate Authority and sends the certificate with CertificateSigned ([ADR 0005](docs/adr/0005-test-certificate-authority.md)) |
 | Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The terminal UI draws it |
 | Terminal UI | `cmd/reference-csms-tui` | The Fleet, Station, Conversation and Tokens screens, the command window and the replay ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
 
@@ -187,10 +189,11 @@ curl -X POST localhost:8081/stations/CP001/commands/Reset -d '{"type":"Soft"}'
 ```
 
 The answer is 400 for a payload the spec refuses, 404 for an action that is
-not one of CancelReservation, ChangeAvailability, ChangeConfiguration,
-ClearCache, ClearChargingProfile, DataTransfer, DeleteCertificate,
-GetCompositeSchedule, GetConfiguration, GetDiagnostics,
-GetInstalledCertificateIds, GetLocalListVersion, GetLog, InstallCertificate,
+not one of CancelReservation, CertificateSigned, ChangeAvailability,
+ChangeConfiguration, ClearCache, ClearChargingProfile, DataTransfer,
+DeleteCertificate, ExtendedTriggerMessage, GetCompositeSchedule,
+GetConfiguration, GetDiagnostics, GetInstalledCertificateIds,
+GetLocalListVersion, GetLog, InstallCertificate,
 RemoteStartTransaction, RemoteStopTransaction, ReserveNow, Reset,
 SendLocalList, SetChargingProfile, SignedUpdateFirmware, TriggerMessage,
 UnlockConnector and UpdateFirmware, 502 when the station answers with a

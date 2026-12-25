@@ -22,14 +22,15 @@ func engineConfig(address string) engineapi.Config {
 	return engineapi.Config{Address: address, Token: "", CAFile: ""}
 }
 
-func TestReadSettings(t *testing.T) {
-	t.Parallel()
+// settingsCase is an environment and the settings that it gives.
+type settingsCase struct {
+	name string
+	env  map[string]string
+	want settings
+}
 
-	tests := []struct {
-		name string
-		env  map[string]string
-		want settings
-	}{
+func settingsCases() []settingsCase {
+	return []settingsCase{
 		{
 			name: "defaults",
 			env:  map[string]string{envDatabaseURL: testURL},
@@ -38,22 +39,28 @@ func TestReadSettings(t *testing.T) {
 				OperatorAPIListenAddress: ":8081",
 				DeciderListenAddress:     ":8082",
 				EngineAPI:                engineConfig("localhost:8080"),
+				StationCACertFile:        "",
+				StationCAKeyFile:         "",
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
 		{
-			name: "addresses",
+			name: "addresses and files",
 			env: map[string]string{
 				envDatabaseURL:              testURL,
 				envOperatorAPIListenAddress: "127.0.0.1:9081",
 				envDeciderListenAddress:     "127.0.0.1:9082",
 				engineapi.EnvAddress:        "engine:8080",
+				envStationCACertFile:        "ca.pem",
+				envStationCAKeyFile:         "ca.key",
 			},
 			want: settings{
 				DatabaseURL:              testURL,
 				OperatorAPIListenAddress: "127.0.0.1:9081",
 				DeciderListenAddress:     "127.0.0.1:9082",
 				EngineAPI:                engineConfig("engine:8080"),
+				StationCACertFile:        "ca.pem",
+				StationCAKeyFile:         "ca.key",
 				LogLevel:                 slog.LevelInfo,
 			},
 		},
@@ -68,12 +75,18 @@ func TestReadSettings(t *testing.T) {
 				OperatorAPIListenAddress: ":8081",
 				DeciderListenAddress:     ":8082",
 				EngineAPI:                engineConfig("localhost:8080"),
+				StationCACertFile:        "",
+				StationCAKeyFile:         "",
 				LogLevel:                 slog.LevelDebug,
 			},
 		},
 	}
+}
 
-	for _, test := range tests {
+func TestReadSettings(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range settingsCases() {
 		got, err := readSettings(env(test.env))
 		if err != nil || got != test.want {
 			t.Errorf(
@@ -102,5 +115,21 @@ func TestReadSettingsBadLogLevel(t *testing.T) {
 	}))
 	if err == nil {
 		t.Error("readSettings with OCPP_LOG_LEVEL=loud: error = nil")
+	}
+}
+
+// A certificate without its key, or the other way round, cannot sign.
+func TestReadSettingsHalfStationCA(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{envStationCACertFile, envStationCAKeyFile} {
+		_, err := readSettings(env(map[string]string{
+			envDatabaseURL: testURL,
+			name:           "file.pem",
+		}))
+		if !errors.Is(err, errHalfStationCA) {
+			t.Errorf("only %s: error = %v, want %v",
+				name, err, errHalfStationCA)
+		}
 	}
 }

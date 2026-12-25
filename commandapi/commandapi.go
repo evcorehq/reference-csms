@@ -94,12 +94,14 @@ func rpcs() map[string]rpc {
 
 	return map[string]rpc{
 		"CancelReservation":          newRPC(client.CancelReservation),
+		"CertificateSigned":          newRPC(client.CertificateSigned),
 		"ChangeAvailability":         newRPC(client.ChangeAvailability),
 		"ChangeConfiguration":        newRPC(client.ChangeConfiguration),
 		"ClearCache":                 newRPC(client.ClearCache),
 		"ClearChargingProfile":       newRPC(client.ClearChargingProfile),
 		"DataTransfer":               newRPC(client.DataTransfer),
 		"DeleteCertificate":          newRPC(client.DeleteCertificate),
+		"ExtendedTriggerMessage":     newRPC(client.ExtendedTriggerMessage),
 		"GetCompositeSchedule":       newRPC(client.GetCompositeSchedule),
 		"GetConfiguration":           newRPC(client.GetConfiguration),
 		"GetDiagnostics":             newRPC(client.GetDiagnostics),

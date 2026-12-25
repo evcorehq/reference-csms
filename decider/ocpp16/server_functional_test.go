@@ -55,7 +55,7 @@ func newServer(t *testing.T) *ocpp16.Server {
 		}
 	}
 
-	return ocpp16.NewServer(decider.New(&tokens))
+	return ocpp16.NewServer(decider.New(&tokens), nil)
 }
 
 // idTagStatuses returns each idTag to the AuthorizationStatus (OCPP 1.6
@@ -157,7 +157,7 @@ func TestIdTagInfoErrors(t *testing.T) {
 	t.Parallel()
 
 	broken := ocpp16.NewServer(
-		decider.New(&failingStore{MemoryStore: token.MemoryStore{}}),
+		decider.New(&failingStore{MemoryStore: token.MemoryStore{}}), nil,
 	)
 
 	for name, call := range idTagCalls() {
@@ -219,5 +219,56 @@ func TestDataTransfer(t *testing.T) {
 	if err != nil || answer.GetStatus() != unknown || answer.Data != nil {
 		t.Errorf("DataTransfer = %v, %v; want UnknownVendorId, no data",
 			answer, err)
+	}
+}
+
+// signer is a Signer that accepts one csr.
+type signer struct{}
+
+const goodCSR = "good"
+
+func (signer) SignCertificate(_ context.Context, station, csr string) error {
+	if station != stationID || csr != goodCSR {
+		return errStore
+	}
+
+	return nil
+}
+
+// The Signer decides the status of SignCertificate.conf. Without a Signer the
+// CSMS cannot process the request (OCPP 1.6 Security Whitepaper, A02.FR.11
+// and A02.FR.12).
+func TestSignCertificate(t *testing.T) {
+	t.Parallel()
+
+	const (
+		accepted = apidecider.
+				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
+		rejected = apidecider.
+				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
+	)
+
+	var tokens token.MemoryStore
+
+	for name, test := range map[string]struct {
+		signer ocpp16.Signer
+		csr    string
+		want   apidecider.GenericStatusEnumType
+	}{
+		"accepted":  {signer{}, goodCSR, accepted},
+		"refused":   {signer{}, "bad", rejected},
+		"no signer": {nil, goodCSR, rejected},
+	} {
+		server := ocpp16.NewServer(decider.New(&tokens), test.signer)
+
+		answer, err := server.SignCertificate(
+			t.Context(), &apidecider.SignCertificateRequest{
+				StationId: stationID, Csr: test.csr,
+			},
+		)
+		if err != nil || answer.GetStatus() != test.want {
+			t.Errorf("%s: SignCertificate = %v, %v; want %v",
+				name, answer, err, test.want)
+		}
 	}
 }

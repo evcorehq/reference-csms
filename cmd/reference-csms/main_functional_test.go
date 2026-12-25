@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"log/slog"
 	"testing"
 )
 
@@ -29,5 +30,29 @@ func TestRunNoDatabase(t *testing.T) {
 
 	if logs.String() != "" {
 		t.Errorf("run logged %q before it started", logs.String())
+	}
+}
+
+// Without a Certificate Authority there is no signer. A file that does not
+// exist stops the start.
+func TestStartSigner(t *testing.T) {
+	t.Parallel()
+
+	logger := slog.New(slog.DiscardHandler)
+
+	//nolint:exhaustruct_v5 // startSigner reads the two files only
+	signer, stop, err := startSigner(t.Context(), logger, settings{}, nil)
+	if signer != nil || err != nil {
+		t.Errorf("no files: signer %v, error %v; want neither", signer, err)
+	}
+
+	stop()
+
+	//nolint:exhaustruct_v5 // see above
+	_, _, err = startSigner(t.Context(), logger, settings{
+		StationCACertFile: "missing.pem", StationCAKeyFile: "missing.key",
+	}, nil)
+	if err == nil {
+		t.Error("missing files: error = nil")
 	}
 }
