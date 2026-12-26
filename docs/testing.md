@@ -258,6 +258,9 @@ CI runs the same commands. Run `make check` before pushing.
     accept a refused idTag, and a failing API.
   - `cmd/reference-csms-tui/main_functional_test.go`: the program shows an
     event of a gRPC server and quits on `q`, with a pipe for a terminal.
+  - `cmd/reference-csms-load/main_functional_test.go`: the program loads a
+    list twice into a gRPC server and the real token API, and names the
+    cause of each failure.
 - Integration tests, on PostgreSQL 19 from `testdb`:
   - `postgres/migrate_integration_test.go`: `Migrate` builds an empty
     database and applies each migration once, also when eight programs

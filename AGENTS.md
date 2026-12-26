@@ -34,6 +34,7 @@ that the engine leaves to its CSMS, and nothing else:
 | --- | --- |
 | `cmd/reference-csms` | The program: reads the settings, runs the migrations, wires the parts. No logic |
 | `cmd/reference-csms-tui` | The terminal UI program: reads its settings and connects to the engine. No logic |
+| `cmd/reference-csms-load` | Creates the stations of a list in the engine, and their cards in the token table, through the two APIs |
 | `token` | Domain: the token table (`ID`, `Status`, `Token`), the `Store` port and `MemoryStore` |
 | `decider` | Domain: the business answers, from the token table |
 | `fleet` | The state of the Charge Points, in memory, rebuilt from the events of the engine. No SQL, no gRPC client and no Charm |

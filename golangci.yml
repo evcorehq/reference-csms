@@ -164,14 +164,14 @@ linters:
       - path: example.*_test\.go
         linters:
           - funlen
-      # The tests of the terminal UI build API events and compare measured
-      # values, times and counts. An event leaves out the fields that a
+      # The tests of the terminal UI and of the load command build API
+      # messages and compare measured values, times and counts. An event leaves out the fields that a
       # test does not use, as a Charge Point does, and a number next to
       # its check reads better than a constant.
-      - path: '^(fleet|internal/tui|cmd/reference-csms-tui)/.*_test\.go$'
+      - path: '^(fleet|internal/tui|cmd/reference-csms-(load|tui))/.*_test\.go$'
         linters:
           - exhaustruct_v5
-      - path: '^(fleet|internal/tui|cmd/reference-csms-tui)/.*_test\.go$'
+      - path: '^(fleet|internal/tui|cmd/reference-csms-(load|tui))/.*_test\.go$'
         linters:
           - revive
         text: "add-constant: avoid magic numbers"

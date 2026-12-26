@@ -45,6 +45,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Add the program `cmd/reference-csms-load`: it creates many stations in the
+  engine and their cards in the token table, from the list that `vevse fleet
+  list --output json` of virtual-evse writes.
 - Every profile of OCPP 2.1. The Decider gives the answers for transaction
   limits (E16), prepaid cards (C17), payments (C18 to C25), tariffs (I08),
   charging needs and dynamic profiles (K15 to K20 and K28), contract
