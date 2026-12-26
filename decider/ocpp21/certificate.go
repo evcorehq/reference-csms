@@ -78,18 +78,22 @@ func (s *Server) GetCertificateStatus(
 }
 
 // Get15118EVCertificate answers the next contract certificate for the EV (use
-// cases M01 and M02).
+// cases M01 and M02), and Failed when there is none.
 func (s *Server) Get15118EVCertificate(
-	_ context.Context,
+	ctx context.Context,
 	request *apidecider.Get15118EVCertificateRequest,
 ) (*apidecider.Get15118EVCertificateResponse, error) {
 	answer := new(messages.Get15118EVCertificateResponse)
 	answer.Status = contractFailed
 
 	if s.services.Contracts != nil {
-		answer.Status = contractAccepted
-		answer.ExiResponse, answer.RemainingContracts = s.services.Contracts.
-			Next(request.GetStationId(), request.GetRequest())
+		exi, remaining, err := s.services.Contracts.Next(
+			ctx, request.GetStationId(), request.GetRequest(),
+		)
+		if err == nil {
+			answer.Status = contractAccepted
+			answer.ExiResponse, answer.RemainingContracts = exi, remaining
+		}
 	}
 
 	return &apidecider.Get15118EVCertificateResponse{Response: answer}, nil

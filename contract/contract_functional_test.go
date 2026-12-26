@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocppapi/ocpp21/messages"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
 	"github.com/evcorehq/reference-csms/contract"
 	"golang.org/x/crypto/ocsp"
@@ -399,34 +398,6 @@ func TestHashes_Failures(t *testing.T) {
 			!errors.Is(checkErr, contract.ErrUnverified) {
 			t.Errorf("%v: %v, %v; want ErrUnverified",
 				data, statusErr, checkErr)
-		}
-	}
-}
-
-// The number of contracts goes down by one with each request (M01.FR.07). A
-// request of ISO 15118-2 has no such number (M01.FR.02).
-func TestOffers(t *testing.T) {
-	t.Parallel()
-
-	offers := contract.NewOffers()
-	chains := int32(10)
-
-	exi, remaining := offers.Next(
-		"CS001", new(messages.Get15118EVCertificateRequest),
-	)
-	if exi == "" || remaining != nil {
-		t.Errorf("Next = %q, %v; want an answer without a number",
-			exi, remaining)
-	}
-
-	for _, want := range []int32{2, 1, 0, 2} {
-		_, remaining = offers.Next(
-			"cs001", &messages.Get15118EVCertificateRequest{
-				MaximumContractCertificateChains: &chains,
-			},
-		)
-		if remaining == nil || *remaining != want {
-			t.Errorf("remaining = %v; want %d", remaining, want)
 		}
 	}
 }

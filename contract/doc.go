@@ -5,8 +5,6 @@
 // C07), and gets the status of a certificate for a station (M06). It asks the
 // OCSP responder that the certificate, or the station, names.
 //
-// [Offers] answers the requests of an EV for a contract certificate (M01 and
-// M02). A real CSMS passes them to a contract certificate pool. Offers has a
-// fixed answer in place of one, which no EV can use: it is for tests of the
-// message exchange.
+// [Provider] passes the requests of an EV for a contract certificate (M01 and
+// M02) to a contract certificate provider, and gives the EV its answers.
 package contract

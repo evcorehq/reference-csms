@@ -56,11 +56,13 @@ type Certificates interface {
 	) (string, error)
 }
 
-// Contracts gives the contract certificates for an EV. A contract.Offers is
+// Contracts gives the contract certificates for an EV. A contract.Provider is
 // one.
 type Contracts interface {
 	// Next returns the next contract, and how many remain.
 	Next(
-		stationID string, request *messages.Get15118EVCertificateRequest,
-	) (exiResponse string, remaining *int32)
+		ctx context.Context,
+		stationID string,
+		request *messages.Get15118EVCertificateRequest,
+	) (exiResponse string, remaining *int32, err error)
 }

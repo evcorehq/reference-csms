@@ -10,6 +10,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `contract.Provider` replaces `contract.Offers`, and `decider/ocpp21.Contracts`
+  takes a context and returns an error. The requests of an EV for a contract
+  certificate (OCPP 2.1, M01 and M02) go to the provider in the new setting
+  `OCPP_CONTRACT_PROVIDER_URL`. Before, each one got a fixed text that is no EXI
+  message. Without the setting the answer is Failed.
 - `decider/ocpp21.NewServer` takes a `Services` with the parts of the CSMS that
   give the answers, in place of a `Costs` and a `Signer`.
 - `token.Token` has an `Account`: the balance, the tariff and the energy
