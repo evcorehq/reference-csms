@@ -330,6 +330,24 @@ func exchanges201() map[string]exchange {
 			protoConf: emptyJSON,
 			conf:      emptyJSON,
 		},
+		"SetChargingProfile": {
+			req: `{"chargingProfile":{"chargingProfileKind":"Relative",` +
+				`"chargingProfilePurpose":"TxProfile","chargingSchedule":[` +
+				`{"chargingRateUnit":"A","chargingSchedulePeriod":[` +
+				`{"limit":6.0,"startPeriod":0}],"id":1}],"id":3,` +
+				`"stackLevel":0,"transactionId":"T1"},"evseId":1}`,
+			protoReq: `"chargingProfile":{"chargingProfileKind":` +
+				`"CHARGING_PROFILE_KIND_ENUM_TYPE_RELATIVE",` +
+				`"chargingProfilePurpose":` +
+				`"CHARGING_PROFILE_PURPOSE_ENUM_TYPE_TX_PROFILE",` +
+				`"chargingSchedule":[{"chargingRateUnit":` +
+				`"CHARGING_RATE_UNIT_ENUM_TYPE_A",` +
+				`"chargingSchedulePeriod":[{"limit":"6.0",` +
+				`"startPeriod":0}],"id":1}],"id":3,"stackLevel":0,` +
+				`"transactionId":"T1"},"evseId":1`,
+			protoConf: `{"status":"CHARGING_PROFILE_STATUS_ENUM_TYPE_REJECTED"}`,
+			conf:      rejectedConf,
+		},
 		"GetInstalledCertificateIds": {
 			req:       emptyJSON,
 			protoReq:  ``,

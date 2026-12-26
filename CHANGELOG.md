@@ -45,6 +45,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The operator commands send the smart charging messages of OCPP 2.0.1 too:
+  ClearChargingProfile, GetChargingProfiles, GetCompositeSchedule and
+  SetChargingProfile.
 - Add the program `cmd/reference-csms-load`: it creates many stations in the
   engine and their cards in the token table, from the list that `vevse fleet
   list --output json` of virtual-evse writes.
