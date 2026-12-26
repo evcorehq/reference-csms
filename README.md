@@ -78,6 +78,23 @@ docker run -p 8081:8081 -p 8082:8082 -e OCPP_ENGINE_API_TOKEN -e OCPP_DATABASE_U
 | `OCPP_PRICE_PER_KWH` | No | The price of one kWh with taxes, as a decimal such as `0.25`. With it a station of OCPP 2.0.1 or 2.1 gets the running cost with each meter reading of a transaction, and the final cost when it ends. `0` makes every transaction free. Without it the cost is not known, and the station gets none |
 | `OCPP_LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` |
 
+### Load many stations
+
+The engine refuses a station that it does not know. `reference-csms-load`
+creates the stations of a list in the engine, and accepts their cards in the
+token table. A fleet of [virtual-evse](https://github.com/evcorehq/virtual-evse)
+writes its list:
+
+```sh
+go install github.com/evcorehq/reference-csms/cmd/reference-csms-load@latest
+export OCPP_ENGINE_API_TOKEN=<token>
+vevse fleet list --profile cp.json --output json | reference-csms-load
+```
+
+It uses `OCPP_ENGINE_API_ADDRESS`, `OCPP_ENGINE_API_CA_FILE` and
+`OCPP_OPERATOR_API_ADDRESS` as the terminal UI does. Stations that the engine
+already has stay as they are.
+
 ### Terminal UI
 
 `reference-csms-tui` shows what the engine does, in the terminal: the Charge
@@ -167,6 +184,7 @@ What runs today:
 | Operator commands | [`commandapi`](commandapi) | `POST /stations/{id}/commands/{action}` with the spec's request payload: the operations the CSMS sends in the OCPP version of the station, through the engine's Command API; the answer is the station's response payload. It splits a list that is longer than the station's `ItemsPerMessage` (OCPP 2.0.1 and 2.1) |
 | Certificate renewal | [`renewal`](renewal) | Checks the Certificate Signing Request of a station, signs it with a test Certificate Authority and sends the certificate with CertificateSigned ([ADR 0005](docs/adr/0005-test-certificate-authority.md)) |
 | Fleet state | [`fleet`](fleet) | The state of the Charge Points, rebuilt from the engine's Events API. The terminal UI draws it |
+| Load command | `cmd/reference-csms-load` | Creates the stations of a list in the engine, and their cards in the token table |
 | Terminal UI | `cmd/reference-csms-tui` | The Fleet, Station, Conversation and Tokens screens, the command window and the replay ([ADR 0003](docs/adr/0003-terminal-ui-with-charm.md)) |
 
 The Decider in Go:
