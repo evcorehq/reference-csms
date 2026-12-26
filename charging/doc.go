@@ -3,7 +3,9 @@
 //
 //   - The limit of a transaction in cost, energy, time or state of charge (use
 //     case E16), from the operator, a prepaid card (C17) or a payment (C24 and
-//     C25).
+//     C25). The station gets only the limits that it reported in
+//     TxCtrlr.SupportedLimits (E16.FR.12), so read that variable with
+//     GetVariables first.
 //   - A charging profile for the charging needs of an EV (K15 to K20, Q01 and
 //     Q02), and whether the schedule of the EV stays within it.
 //   - The values of a dynamic charging profile (K28).

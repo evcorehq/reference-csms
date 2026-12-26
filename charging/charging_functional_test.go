@@ -29,6 +29,8 @@ const (
 	low           = "6000"
 	high          = "10000"
 	profileID     = 7
+	costOnly      = "maxCost"
+	balance       = "20"
 )
 
 const (
@@ -42,6 +44,9 @@ const (
 	needsAccepted  = types.NotifyEVChargingNeedsStatusEnumType_NOTIFY_EV_CHARGING_NEEDS_STATUS_ENUM_TYPE_ACCEPTED
 	needsRejected  = types.NotifyEVChargingNeedsStatusEnumType_NOTIFY_EV_CHARGING_NEEDS_STATUS_ENUM_TYPE_REJECTED
 	needsNoProfile = types.NotifyEVChargingNeedsStatusEnumType_NOTIFY_EV_CHARGING_NEEDS_STATUS_ENUM_TYPE_NO_CHARGING_PROFILE
+
+	variableAccepted = types.GetVariableStatusEnumType_GET_VARIABLE_STATUS_ENUM_TYPE_ACCEPTED
+	variableUnknown  = types.GetVariableStatusEnumType_GET_VARIABLE_STATUS_ENUM_TYPE_UNKNOWN_VARIABLE
 
 	accepted = types.ChargingProfileStatusEnumType_CHARGING_PROFILE_STATUS_ENUM_TYPE_ACCEPTED
 	rejected = types.ChargingProfileStatusEnumType_CHARGING_PROFILE_STATUS_ENUM_TYPE_REJECTED
@@ -62,9 +67,10 @@ var errEngine = errors.New("engine down")
 // engine is the engine of the tests. It answers each command with answer, and
 // keeps the charging profiles.
 type engine struct {
-	answer   proto.Message
-	err      error
-	profiles chan *command.SetChargingProfileRequest
+	answer    proto.Message
+	err       error
+	profiles  chan *command.SetChargingProfileRequest
+	variables []*types.GetVariableResultType
 }
 
 func newEngine() *engine {
@@ -72,6 +78,50 @@ func newEngine() *engine {
 		answer:   &command.SetChargingProfileResponse{Status: accepted},
 		err:      nil,
 		profiles: make(chan *command.SetChargingProfileRequest, 8),
+		variables: []*types.GetVariableResultType{
+			supportedLimits("maxCost,maxEnergy,maxTime,maxSoC"),
+		},
+	}
+}
+
+// supportedLimits is the answer of a station that supports members.
+func supportedLimits(members string) *types.GetVariableResultType {
+	return &types.GetVariableResultType{
+		AttributeStatus: variableAccepted,
+		AttributeValue:  &members,
+		Component:       &types.ComponentType{Name: "TxCtrlr"},
+		Variable:        &types.VariableType{Name: "SupportedLimits"},
+	}
+}
+
+// readLimits reads the variables of the station name through sessions, as an
+// operator does.
+func readLimits(t *testing.T, sessions *charging.Sessions, name string) {
+	t.Helper()
+
+	err := sessions.Invoke(
+		t.Context(),
+		command.CommandService_GetVariables_FullMethodName,
+		&command.GetVariablesRequest{StationId: name},
+		new(command.GetVariablesResponse),
+	)
+	if err != nil {
+		t.Fatalf("GetVariables = %v; want no error", err)
+	}
+}
+
+// setLimit sets a limit that the station supports.
+func setLimit(
+	t *testing.T,
+	sessions *charging.Sessions,
+	name string,
+	limit *types.TransactionLimitType,
+) {
+	t.Helper()
+
+	err := sessions.SetLimit(name, limit)
+	if err != nil {
+		t.Errorf("SetLimit(%s) = %v; want no error", name, err)
 	}
 }
 
@@ -85,6 +135,13 @@ func (e *engine) Invoke(
 
 	if e.err != nil {
 		return e.err
+	}
+
+	variables, isVariables := response.(*command.GetVariablesResponse)
+	if isVariables {
+		variables.GetVariableResult = e.variables
+
+		return nil
 	}
 
 	target, isMessage := response.(proto.Message)
@@ -172,7 +229,8 @@ func TestEvent_OperatorLimit(t *testing.T) {
 	t.Parallel()
 
 	sessions := charging.New(newEngine())
-	sessions.SetLimit("cs001", energy(high))
+	readLimits(t, sessions, stationID)
+	setLimit(t, sessions, "cs001", energy(high))
 
 	limit, isCostLimited := sessions.Event(stationID, event(started, nil), nil)
 	if limit.GetMaxEnergy() != high || isCostLimited {
@@ -185,7 +243,7 @@ func TestEvent_OperatorLimit(t *testing.T) {
 		t.Errorf("second limit = %v; want none", limit)
 	}
 
-	sessions.SetLimit(stationID, energy(high))
+	setLimit(t, sessions, stationID, energy(high))
 
 	limit, _ = sessions.Event(stationID, event(updated, energy(low)), nil)
 	if limit != nil {
@@ -201,7 +259,8 @@ func TestEvent_PartsOfALimit(t *testing.T) {
 	small, large := "5", paid
 
 	sessions := charging.New(newEngine())
-	sessions.SetLimit(stationID, &types.TransactionLimitType{
+	readLimits(t, sessions, stationID)
+	setLimit(t, sessions, stationID, &types.TransactionLimitType{
 		MaxCost: &small, MaxEnergy: &large, MaxTime: &short, MaxSoC: &long,
 	})
 
@@ -219,19 +278,91 @@ func TestEvent_PartsOfALimit(t *testing.T) {
 	}
 }
 
+// A limit that the station did not report goes to no station (E16.FR.12): not
+// before it reports one, not when it has no such variable, and not when the
+// variable has other limits. The last report counts.
+func TestEvent_LimitNotSupported(t *testing.T) {
+	t.Parallel()
+
+	driver := &charging.Driver{Balance: balance, Modes: nil}
+	unknown := supportedLimits(costOnly)
+	unknown.AttributeStatus = variableUnknown
+
+	other := supportedLimits(costOnly)
+	other.Variable.Name = "MaxEnergyOnInvalidId"
+
+	eng := newEngine()
+	sessions := charging.New(eng)
+
+	for name, results := range map[string][]*types.GetVariableResultType{
+		"no report":       nil,
+		"no variable":     {supportedLimits(costOnly), unknown},
+		"empty":           {supportedLimits("")},
+		"other limits":    {supportedLimits("maxEnergy, maxTime, maxSoC")},
+		"other variables": {supportedLimits(""), other},
+	} {
+		eng.variables = results
+
+		readLimits(t, sessions, stationID)
+
+		err := sessions.SetLimit(stationID, cost(paid))
+		if !errors.Is(err, charging.ErrLimitNotSupported) {
+			t.Errorf("%s: SetLimit = %v; want %v",
+				name, err, charging.ErrLimitNotSupported)
+		}
+
+		limit, isCostLimited := sessions.Event(
+			stationID, event(started, nil), driver,
+		)
+		if limit != nil || isCostLimited {
+			t.Errorf("%s: limit = %v, %v; want none",
+				name, limit, isCostLimited)
+		}
+
+		_, _ = sessions.Event(stationID, event(ended, nil), driver)
+	}
+}
+
+// The station gets the parts of a payment limit that it supports. The names in
+// its report are case insensitive.
+func TestEvent_PaymentLimitPartlySupported(t *testing.T) {
+	t.Parallel()
+
+	eng := newEngine()
+	eng.variables = []*types.GetVariableResultType{
+		supportedLimits(" MaxEnergy ,maxSoC"),
+	}
+
+	sessions := charging.New(eng)
+	readLimits(t, sessions, "cs001")
+
+	limit := energy(high)
+	limit.MaxCost = cost(paid).MaxCost
+	sessions.ExpectPayment(stationID, card, limit)
+
+	got, isCostLimited := sessions.Event(
+		stationID, event(started, nil), new(charging.Driver),
+	)
+	if got.GetMaxEnergy() != high || got.MaxCost != nil || isCostLimited {
+		t.Errorf("limit = %v, %v; want maxEnergy %s only",
+			got, isCostLimited, high)
+	}
+}
+
 // The balance of a prepaid card is the maxCost, one time (C17.FR.03). The limit
 // of a payment is for its own idToken only.
 func TestEvent_PrepaidAndPayment(t *testing.T) {
 	t.Parallel()
 
-	driver := &charging.Driver{Balance: "20", Modes: nil}
+	driver := &charging.Driver{Balance: balance, Modes: nil}
 	sessions := charging.New(newEngine())
+	readLimits(t, sessions, stationID)
 
 	limit, isCostLimited := sessions.Event(
 		stationID, event(started, nil), driver,
 	)
-	if limit.GetMaxCost() != "20" || !isCostLimited {
-		t.Errorf("prepaid limit = %v; want maxCost 20", limit)
+	if limit.GetMaxCost() != balance || !isCostLimited {
+		t.Errorf("prepaid limit = %v; want maxCost %s", limit, balance)
 	}
 
 	limit, isCostLimited = sessions.Event(
@@ -685,7 +816,8 @@ func TestSessions_Concurrent(t *testing.T) {
 	for index := range stations {
 		running.Go(func() {
 			name := stationID + strconv.Itoa(index)
-			sessions.SetLimit(name, energy(high))
+			readLimits(t, sessions, name)
+			setLimit(t, sessions, name, energy(high))
 			limit, _ := sessions.Event(name, event(started, nil), nil)
 			limits[index] = limit.GetMaxEnergy()
 			_, _ = sessions.Dynamic(name, profileID)

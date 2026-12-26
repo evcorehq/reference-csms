@@ -5,13 +5,12 @@ package charging_test
 import (
 	"fmt"
 
-	"github.com/evcorehq/ocppapi/ocpp21/messages"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
 	"github.com/evcorehq/reference-csms/charging"
 )
 
-// The station gets the limit that the operator sets in the response to the next
-// event of its transaction (use case E16).
+// A station gets only the limits that it reported in TxCtrlr.SupportedLimits
+// (E16.FR.12). Send a GetVariables for that variable through Sessions first.
 func ExampleSessions_SetLimit() {
 	maxEnergy := "10000"
 	limit := new(types.TransactionLimitType)
@@ -19,16 +18,9 @@ func ExampleSessions_SetLimit() {
 
 	// New takes the connection to the engine, which this example does not use.
 	sessions := charging.New(nil)
-	sessions.SetLimit("CS001", limit)
 
-	event := new(messages.TransactionEventRequest)
-
-	next, _ := sessions.Event("CS001", event, nil)
-	fmt.Println(next.GetMaxEnergy())
-
-	next, _ = sessions.Event("CS001", event, nil)
-	fmt.Println(next == nil)
+	err := sessions.SetLimit("CS001", limit)
+	fmt.Println(err)
 	// Output:
-	// 10000
-	// true
+	// the station did not report this limit in TxCtrlr.SupportedLimits
 }

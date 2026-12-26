@@ -18,7 +18,7 @@ const maxWaiting = 64
 //
 // It is a connection to the engine: a command that goes through it reaches the
 // engine unchanged, and Sessions remembers the charging profiles that the
-// station accepts.
+// station accepts, and the limits that it supports.
 type Sessions struct {
 	engine   grpc.ClientConnInterface
 	stations map[string]*station
@@ -39,6 +39,9 @@ type station struct {
 	transactions map[string]*transaction
 	// dynamic holds the values of the dynamic profiles, by profile id.
 	dynamic map[int32]*types.ChargingScheduleUpdateType
+	// supported holds the members of TxCtrlr.SupportedLimits, in lower case.
+	// It is empty until the station reports them.
+	supported map[string]bool
 	// noProfiles says that the operator turned the charging profiles off.
 	noProfiles bool
 }
@@ -118,7 +121,9 @@ func (s *Sessions) Event(
 		s.sendLater(running.profile)
 	}
 
-	limit := below(kept.nextLimit(running, event, driver), reported)
+	limit := below(
+		kept.onlySupported(kept.nextLimit(running, event, driver)), reported,
+	)
 	running.hasCostLimit = running.hasCostLimit || limit.GetMaxCost() != ""
 
 	return limit, running.hasCostLimit
@@ -136,6 +141,7 @@ func (s *Sessions) station(stationID string) *station {
 			payments:     map[string]*types.TransactionLimitType{},
 			transactions: map[string]*transaction{},
 			dynamic:      map[int32]*types.ChargingScheduleUpdateType{},
+			supported:    map[string]bool{},
 			noProfiles:   false,
 		}
 		s.stations[key] = kept

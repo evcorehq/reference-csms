@@ -9,11 +9,13 @@ import (
 	"testing"
 
 	"github.com/evcorehq/ocppapi/ocpp21/types"
+	"github.com/evcorehq/reference-csms/charging"
 	"github.com/evcorehq/reference-csms/chargingapi"
 )
 
 // sessions keeps the last settings.
 type sessions struct {
+	err     error
 	limit   *types.TransactionLimitType
 	station string
 	provide bool
@@ -21,8 +23,10 @@ type sessions struct {
 
 func (s *sessions) SetLimit(
 	stationID string, limit *types.TransactionLimitType,
-) {
+) error {
 	s.station, s.limit = stationID, limit
+
+	return s.err
 }
 
 func (s *sessions) ProvideProfiles(stationID string, provide bool) {
@@ -75,6 +79,18 @@ func TestLimit(t *testing.T) {
 	if code = serve(t, kept, http.MethodGet, target, ""); code !=
 		http.StatusMethodNotAllowed {
 		t.Errorf("GET = %d; want 405", code)
+	}
+}
+
+func TestLimit_NotSupported(t *testing.T) {
+	t.Parallel()
+
+	kept := &sessions{err: charging.ErrLimitNotSupported}
+
+	code := serve(t, kept, http.MethodPut,
+		"/stations/CS001/transaction-limit", `{"maxCost":10}`)
+	if code != http.StatusConflict {
+		t.Errorf("answer = %d; want 409", code)
 	}
 }
 

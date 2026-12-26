@@ -29,4 +29,6 @@ that a station accepts, whoever sent it.
 - The state is gone when the program stops: a transaction that is running then
   gets no charging profile again after a power loss. That is enough for tests
   and demos. A real CSMS keeps the state in its database.
+- The limits that a station supports (`TxCtrlr.SupportedLimits`) are gone too.
+  The CSMS sends no limit until an operator reads that variable again.
 - Only one instance of the reference CSMS can run.

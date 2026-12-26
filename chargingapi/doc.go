@@ -11,6 +11,10 @@
 //
 //	{"maxEnergy": 10000}
 //
+// It answers 409 when the station did not report the limit in the variable
+// SupportedLimits of its TxCtrlr, because the CSMS must not send that limit
+// (E16.FR.12). Read the variable with GetVariables first.
+//
 //	PUT /stations/{id}/charging-profiles
 //
 // turns the charging profiles for the charging needs of an EV off or on (use
