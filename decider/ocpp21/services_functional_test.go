@@ -4,6 +4,7 @@ package ocpp21_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -115,11 +116,15 @@ func (s *services) Status(
 }
 
 func (*services) Next(
-	string, *messages.Get15118EVCertificateRequest,
-) (string, *int32) {
+	_ context.Context, _ string, request *messages.Get15118EVCertificateRequest,
+) (string, *int32, error) {
+	if request.GetExiRequest() == notEXI {
+		return "", nil, errNoContract
+	}
+
 	remaining := int32(1)
 
-	return "exi", &remaining
+	return "exi", &remaining, nil
 }
 
 func (*services) TotalCost(
@@ -422,7 +427,7 @@ func TestServices(t *testing.T) {
 
 	want = answers{
 		needs: "REJECTED ", schedule: "ACCEPTED ", pull: "REJECTED ",
-		certificate: "FAILED ", contract: "FAILED ", settlement: "",
+		certificate: failed, contract: failed, settlement: "",
 	}
 	if got != want {
 		t.Errorf("without services = %+v; want %+v", got, want)
@@ -481,5 +486,34 @@ func TestStreamAndVAT(t *testing.T) {
 			response.GetEvseId() != evse {
 			t.Errorf("VAT = %v, %v; want %v", answer, vatErr, want)
 		}
+	}
+}
+
+// notEXI is a request of an EV that the provider does not take.
+const notEXI = "text"
+
+// failed is the status of an answer without a certificate.
+const failed = "FAILED "
+
+var errNoContract = errors.New("no contract")
+
+// Without a contract the answer is Failed (M01 and M02).
+func TestGet15118EVCertificateFailed(t *testing.T) {
+	t.Parallel()
+
+	answer, err := serverOf(t, new(services)).Get15118EVCertificate(
+		t.Context(), &apidecider.Get15118EVCertificateRequest{
+			Request: &messages.Get15118EVCertificateRequest{
+				ExiRequest: notEXI,
+			},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := word(answer.GetResponse().GetStatus()); got != failed ||
+		answer.GetResponse().GetExiResponse() != "" {
+		t.Errorf("answer = %v; want Failed", answer.GetResponse())
 	}
 }

@@ -20,6 +20,7 @@ const (
 	envV2GCACertFile            = "OCPP_V2G_CA_CERT_FILE"
 	envV2GCAKeyFile             = "OCPP_V2G_CA_KEY_FILE"
 	envPublicURL                = "OCPP_PUBLIC_URL"
+	envContractProviderURL      = "OCPP_CONTRACT_PROVIDER_URL"
 	//nolint:gosec // the name of the setting, not the secret
 	envWebPaymentSecret = "OCPP_WEB_PAYMENT_SECRET"
 )
@@ -73,6 +74,8 @@ type settings struct {
 	V2GCACertFile string
 	// V2GCAKeyFile is OCPP_V2G_CA_KEY_FILE.
 	V2GCAKeyFile string
+	// ContractProviderURL is OCPP_CONTRACT_PROVIDER_URL.
+	ContractProviderURL string
 	// PublicURL is OCPP_PUBLIC_URL.
 	PublicURL string
 	// WebPaymentSecret is OCPP_WEB_PAYMENT_SECRET.
@@ -93,6 +96,7 @@ func readSettings(getenv func(string) string) (settings, error) {
 		PricePerKWh:              getenv(envPricePerKWh),
 		V2GCACertFile:            getenv(envV2GCACertFile),
 		V2GCAKeyFile:             getenv(envV2GCAKeyFile),
+		ContractProviderURL:      getenv(envContractProviderURL),
 		PublicURL:                getenv(envPublicURL),
 		WebPaymentSecret:         getenv(envWebPaymentSecret),
 		LogLevel:                 slog.LevelInfo,

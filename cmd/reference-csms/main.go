@@ -42,6 +42,12 @@
 //	                   the stations of OCPP 2.1, and the contract certificates
 //	                   of the EVs must be below it. Without them each one of
 //	                   the two is refused.
+//	OCPP_CONTRACT_PROVIDER_URL
+//	                   Optional. The address of a contract certificate
+//	                   provider with the HTTP API of the Hubject Plug&Charge
+//	                   ecosystem. The requests of an EV for a contract
+//	                   certificate go there (OCPP 2.1, M01 and M02). Without
+//	                   it each one gets Failed.
 //	OCPP_PUBLIC_URL    Optional. The address where a driver reaches the HTTP
 //	                   API, such as https://csms.example.com. It starts the
 //	                   address of a receipt in OCPP 2.1. Without it a
@@ -237,7 +243,7 @@ func runWith(
 				Sessions:     sessions,
 				Payments:     payments,
 				Certificates: contract.NewChecker(signers.contractRoots),
-				Contracts:    contract.NewOffers(),
+				Contracts:    newContracts(settings.ContractProviderURL),
 			}),
 		},
 	)
@@ -277,6 +283,18 @@ func newCosts(
 			tariff, data21.NewDataServiceClient(engine),
 		),
 	}, nil
+}
+
+// newContracts returns what gives the contract certificates for an EV, or nil
+// without the address of a provider.
+//
+//nolint:ireturn // the services hold interfaces
+func newContracts(providerURL string) ocpp21.Contracts {
+	if providerURL == "" {
+		return nil
+	}
+
+	return contract.NewProvider(providerURL)
 }
 
 // startSessions starts the sending of the charging profiles, and returns the
