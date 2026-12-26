@@ -21,7 +21,8 @@ const (
 				NotifyAllowedEnergyTransferStatusEnumType_NOTIFY_ALLOWED_ENERGY_TRANSFER_STATUS_ENUM_TYPE_ACCEPTED
 )
 
-// Invoke calls method on the engine. It remembers what the station accepted.
+// Invoke calls method on the engine. It remembers what the station accepted,
+// and the limits that it supports.
 func (s *Sessions) Invoke(
 	ctx context.Context,
 	method string,
@@ -42,6 +43,8 @@ func (s *Sessions) Invoke(
 		learn(request, response, s.learnUpdate)
 	case command.CommandService_NotifyAllowedEnergyTransfer_FullMethodName:
 		learn(request, response, s.learnModes)
+	case command.CommandService_GetVariables_FullMethodName:
+		learn(request, response, s.learnLimits)
 	default:
 	}
 

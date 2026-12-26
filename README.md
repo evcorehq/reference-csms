@@ -259,7 +259,7 @@ For the stations of OCPP 2.1 the HTTP API has these routes too:
 
 | Route | What it does |
 | --- | --- |
-| `PUT /stations/{id}/transaction-limit` with `{"maxEnergy": 10000}` | Sets the limit of the transaction, in `maxCost`, `maxEnergy` (Wh), `maxTime` (s) or `maxSoC` (%). The station gets it in the response to its next event. 204 |
+| `PUT /stations/{id}/transaction-limit` with `{"maxEnergy": 10000}` | Sets the limit of the transaction, in `maxCost`, `maxEnergy` (Wh), `maxTime` (s) or `maxSoC` (%). The station gets it in the response to its next event. 204, or 409 when the station did not report the limit in `TxCtrlr.SupportedLimits` (E16.FR.12): read that variable with GetVariables first |
 | `PUT /stations/{id}/charging-profiles` with `{"provide": false}` | Turns off the charging profiles for the needs of an EV, or on again. 204 |
 | `POST /stations/{id}/payments` with `{"evseId": 1, "limit": {"maxCost": 50}}` | A payment terminal authorized a card: starts the transaction. 200 with `pspRef` and `status` |
 | `GET /pay/{station}/{evse}/{totp}/{version}` | The page behind the QR code of a station. The query can have `maxenergy`, `maxtime` and `maxcost` |

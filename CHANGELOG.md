@@ -42,6 +42,8 @@ with the section names of Conventional Changelog. The project follows
   `reference_csms.schema_migration`: drop the schema of a database made by
   an earlier version. After a failed migration the program refuses to start
   until an operator repairs the version: see "Migrations" in the README.
+- `charging.Sessions.SetLimit` and the port `chargingapi.Sessions` return an
+  error: the station did not report the limit in `TxCtrlr.SupportedLimits`.
 
 ### Features
 
@@ -149,6 +151,13 @@ with the section names of Conventional Changelog. The project follows
   transactions, meter values), and `Log` keeps the last events, drops the
   repeated ones and rebuilds an earlier state. The terminal UI of ADR 0003
   shows it.
+
+### Bug Fixes
+
+- OCPP 2.1: a station gets only the transaction limits that it reported in
+  `TxCtrlr.SupportedLimits` (E16.FR.12): from the operator, a prepaid card and a
+  payment. Read that variable with GetVariables first. `PUT
+  /stations/{id}/transaction-limit` answers 409 for another limit.
 
 ### Documentation
 

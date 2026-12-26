@@ -19,8 +19,9 @@ const (
 
 // Sessions takes the settings of the operator. A charging.Sessions is one.
 type Sessions interface {
-	// SetLimit sets the limit of the transaction on the station.
-	SetLimit(stationID string, limit *types.TransactionLimitType)
+	// SetLimit sets the limit of the transaction on the station. It returns an
+	// error when the station does not support the limit.
+	SetLimit(stationID string, limit *types.TransactionLimitType) error
 	// ProvideProfiles turns the charging profiles on or off.
 	ProvideProfiles(stationID string, provide bool)
 }
@@ -62,7 +63,13 @@ func (h handler) putLimit(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	h.sessions.SetLimit(request.PathValue("id"), limit)
+	err = h.sessions.SetLimit(request.PathValue("id"), limit)
+	if err != nil {
+		httpjson.Error(writer, http.StatusConflict, err.Error())
+
+		return
+	}
+
 	writer.WriteHeader(http.StatusNoContent)
 }
 

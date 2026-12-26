@@ -19,18 +19,30 @@ const resumed = types.TriggerReasonEnumType_TRIGGER_REASON_ENUM_TYPE_TX_RESUMED
 // SetLimit sets the limit that the station gets for its transaction: in the
 // response to the next event of a transaction, once (E16.FR.02). It replaces a
 // limit that still waits.
+//
+// It returns [ErrLimitNotSupported], and sets nothing, when the station did not
+// report a part of the limit in TxCtrlr.SupportedLimits (E16.FR.12). Sessions
+// knows that variable after a GetVariables for it through [Sessions.Invoke].
 func (s *Sessions) SetLimit(
 	stationID string,
 	limit *types.TransactionLimitType,
-) {
+) error {
 	s.guard.Lock()
 	defer s.guard.Unlock()
 
-	s.station(stationID).limit = limit
+	kept := s.station(stationID)
+	if !proto.Equal(kept.onlySupported(limit), limit) {
+		return ErrLimitNotSupported
+	}
+
+	kept.limit = limit
+
+	return nil
 }
 
 // ExpectPayment sets the limit of the transaction that idToken, the reference
-// of a payment, starts on the station (C24.FR.02 and C25.FR.24).
+// of a payment, starts on the station (C24.FR.02 and C25.FR.24). The station
+// gets the parts of it that it supports (E16.FR.12).
 func (s *Sessions) ExpectPayment(
 	stationID, idToken string,
 	limit *types.TransactionLimitType,
