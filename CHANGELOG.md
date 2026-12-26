@@ -202,3 +202,6 @@ with the section names of Conventional Changelog. The project follows
   `test-functional`, `test-integration`, `test-coverage-html`,
   `lint-levels`; `make test-all` is gone.
   ([#6](https://github.com/evcorehq/reference-csms/pull/6))
+- `scripts/annotate-go-diagnostics.sh` also works with bash 3.2, the version of
+  macOS. Its tests failed there, so `scripts/release.sh` stopped before the tag.
+  ([#36](https://github.com/evcorehq/reference-csms/pull/36))
