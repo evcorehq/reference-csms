@@ -13,8 +13,11 @@ import (
 // maxWaiting is how many charging profiles can wait to be sent.
 const maxWaiting = 64
 
-// Sessions holds the running transactions of the stations of OCPP 2.1. Build it
-// with [New]. It is safe for concurrent use.
+// Sessions holds the running transactions of the stations of OCPP 2.0.1 and
+// 2.1. Build it with [New]. It is safe for concurrent use.
+//
+// Its methods take the messages of OCPP 2.1, which have every field of the ones
+// of OCPP 2.0.1. A station of OCPP 2.0.1 gets the commands of its own version.
 //
 // It is a connection to the engine: a command that goes through it reaches the
 // engine unchanged, and Sessions remembers the charging profiles that the
@@ -22,7 +25,7 @@ const maxWaiting = 64
 type Sessions struct {
 	engine   grpc.ClientConnInterface
 	stations map[string]*station
-	waiting  chan *command.SetChargingProfileRequest
+	waiting  chan outgoing
 	guard    sync.Mutex
 }
 
@@ -58,6 +61,8 @@ type transaction struct {
 	evseID int32
 	// hasCostLimit says that a limit in cost is active.
 	hasCostLimit bool
+	// is201 says that the station speaks OCPP 2.0.1.
+	is201 bool
 	// isPrepaid says that the limit of the prepaid card was sent.
 	isPrepaid bool
 }
@@ -77,7 +82,7 @@ func New(engine grpc.ClientConnInterface) *Sessions {
 	return &Sessions{
 		engine:   engine,
 		stations: map[string]*station{},
-		waiting:  make(chan *command.SetChargingProfileRequest, maxWaiting),
+		waiting:  make(chan outgoing, maxWaiting),
 		guard:    sync.Mutex{},
 	}
 }
@@ -118,7 +123,7 @@ func (s *Sessions) Event(
 	}
 
 	if event.GetTriggerReason() == resumed {
-		s.sendLater(running.profile)
+		s.sendLater(running)
 	}
 
 	limit := below(
@@ -127,6 +132,25 @@ func (s *Sessions) Event(
 	running.hasCostLimit = running.hasCostLimit || limit.GetMaxCost() != ""
 
 	return limit, running.hasCostLimit
+}
+
+// Event201 is [Sessions.Event] for a station of OCPP 2.0.1, which has no
+// transactionLimit. From then on the charging profiles of the transaction go
+// out in that version.
+func (s *Sessions) Event201(
+	stationID string,
+	event *messages.TransactionEventRequest,
+) {
+	_, _ = s.Event(stationID, event, nil)
+
+	s.guard.Lock()
+	defer s.guard.Unlock()
+
+	running, isRunning := s.station(stationID).
+		transactions[event.GetTransactionInfo().GetTransactionId()]
+	if isRunning {
+		running.is201 = true
+	}
 }
 
 // station returns the state of a station. The caller holds the guard. The

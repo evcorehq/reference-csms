@@ -82,7 +82,7 @@ func (*failingBoots) Get(context.Context, string) (boot.Answer, error) {
 // failingServer returns a Server whose stores fail.
 func failingServer() *ocpp201.Server {
 	return ocpp201.NewServer(
-		decider.New(new(failingTokens), new(failingBoots)), nil, nil,
+		decider.New(new(failingTokens), new(failingBoots)), ocpp201.Services{},
 	)
 }
 
@@ -118,7 +118,7 @@ func newServer(t *testing.T) *ocpp201.Server {
 	}
 
 	return ocpp201.NewServer(
-		decider.New(&tokens, new(boot.MemoryStore)), nil, nil,
+		decider.New(&tokens, new(boot.MemoryStore)), ocpp201.Services{},
 	)
 }
 
@@ -250,7 +250,7 @@ func TestBootNotification(t *testing.T) {
 
 	boots := new(boot.MemoryStore)
 	server := ocpp201.NewServer(
-		decider.New(new(token.MemoryStore), boots), nil, nil,
+		decider.New(new(token.MemoryStore), boots), ocpp201.Services{},
 	)
 	request := new(apidecider.BootNotificationRequest)
 	request.StationId = stationID
@@ -315,7 +315,9 @@ func TestTransactionEvent_TotalCost(t *testing.T) {
 		request := new(messages.TransactionEventRequest)
 		request.EventType = test.eventType
 
-		answer, err := ocpp201.NewServer(dec, test.costs, nil).TransactionEvent(
+		answer, err := ocpp201.NewServer(
+			dec, ocpp201.Services{Costs: test.costs},
+		).TransactionEvent(
 			t.Context(), &apidecider.TransactionEventRequest{
 				StationId: stationID, Request: request,
 			},
@@ -341,8 +343,8 @@ func (s signer) SignCertificate(_ context.Context, station, csr string) error {
 	return nil
 }
 
-// A SignCertificateRequest that the signer accepts is Accepted (A02.FR.11).
-// Any other one, and one for a V2GCertificate, is Rejected (A02.FR.12).
+// A SignCertificateRequest that the signer for its certificateType accepts is
+// Accepted (A02.FR.11). Any other one is Rejected (A02.FR.12).
 func TestSignCertificate(t *testing.T) {
 	t.Parallel()
 
@@ -351,17 +353,19 @@ func TestSignCertificate(t *testing.T) {
 				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
 		forV2G = types.
 			CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
-		omitted  = types.CertificateSigningUseEnumType(0)
-		accepted = types.
+		omitted    = types.CertificateSigningUseEnumType(0)
+		unknownUse = types.CertificateSigningUseEnumType(99)
+		accepted   = types.
 				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
 		rejected = types.
 				GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
-		good = "good"
+		good    = "good"
+		goodV2G = "good V2G"
 	)
 
 	server := ocpp201.NewServer(
 		decider.New(new(token.MemoryStore), new(boot.MemoryStore)),
-		nil, signer(good),
+		ocpp201.Services{Signer: signer(good), V2GSigner: signer(goodV2G)},
 	)
 
 	for _, test := range []struct {
@@ -371,7 +375,9 @@ func TestSignCertificate(t *testing.T) {
 	}{
 		{good, forStation, accepted},
 		{good, omitted, accepted},
+		{goodV2G, forV2G, accepted},
 		{good, forV2G, rejected},
+		{good, unknownUse, rejected},
 		{"bad", forStation, rejected},
 	} {
 		request := new(messages.SignCertificateRequest)

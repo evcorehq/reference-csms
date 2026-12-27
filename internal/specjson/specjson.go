@@ -127,6 +127,18 @@ func Read(body []byte, message proto.Message) error {
 	return nil
 }
 
+// Convert writes from, a message or data type of one OCPP version, into target,
+// the same one of another version. A field or an enumeration value that target
+// does not have is an error. OCPP 2.1 has each one of OCPP 2.0.1.
+func Convert(from, target proto.Message) error {
+	payload, err := Write(from)
+	if err != nil {
+		return err
+	}
+
+	return Read(payload, target)
+}
+
 // Write encodes message as the spec writes its payload.
 func Write(message proto.Message) ([]byte, error) {
 	err := checkEnums(message.ProtoReflect())

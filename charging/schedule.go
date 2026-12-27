@@ -34,7 +34,7 @@ func (s *Sessions) Schedule(
 		return true
 	}
 
-	s.sendLater(running.profile)
+	s.sendLater(running)
 
 	return false
 }

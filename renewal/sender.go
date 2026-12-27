@@ -49,12 +49,15 @@ const (
 			CertificateSignedStatusEnumType_CERTIFICATE_SIGNED_STATUS_ENUM_TYPE_ACCEPTED
 )
 
-// stationCertificate is the certificateType of the only certificates that a
-// [Renewer] gets signed.
+// The certificateTypes of OCPP 2.0.1.
 //
 //nolint:revive // the generated names are long
-const stationCertificate = types.
-	CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
+const (
+	stationCertificate201 = types.
+				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_CHARGING_STATION_CERTIFICATE
+	v2gCertificate201 = types.
+				CertificateSigningUseEnumType_CERTIFICATE_SIGNING_USE_ENUM_TYPE_V2_G_CERTIFICATE
+)
 
 // OCPP16 returns the Sender for the Charge Points of OCPP 1.6.
 func OCPP16(commands Commands16) Sender {
@@ -76,6 +79,20 @@ func OCPP16(commands Commands16) Sender {
 // OCPP201 returns the Sender for the Charging Stations of OCPP 2.0.1. It sets
 // the certificateType to ChargingStationCertificate (A02.FR.14).
 func OCPP201(commands Commands201) Sender {
+	return sender201(commands, stationCertificate201)
+}
+
+// V2G201 is [OCPP201] for the V2G certificates of the Charging Stations. It
+// sets the certificateType to V2GCertificate.
+func V2G201(commands Commands201) Sender {
+	return sender201(commands, v2gCertificate201)
+}
+
+// sender201 returns the Sender for one certificateType.
+func sender201(
+	commands Commands201,
+	use types.CertificateSigningUseEnumType,
+) Sender {
 	return func(
 		ctx context.Context, stationID, chain string, _ *int32,
 	) (bool, error) {
@@ -83,7 +100,7 @@ func OCPP201(commands Commands201) Sender {
 			ctx, &command201.CertificateSignedRequest{
 				StationId:        stationID,
 				CertificateChain: chain,
-				CertificateType:  stationCertificate,
+				CertificateType:  use,
 				CustomData:       nil,
 			},
 		)

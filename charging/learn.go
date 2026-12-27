@@ -3,8 +3,10 @@ package charging
 import (
 	"context"
 
+	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
 	"github.com/evcorehq/ocppapi/ocpp21/command"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
+	"github.com/evcorehq/reference-csms/internal/specjson"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 )
@@ -35,9 +37,11 @@ func (s *Sessions) Invoke(
 	}
 
 	switch method {
-	case command.CommandService_SetChargingProfile_FullMethodName:
+	case command.CommandService_SetChargingProfile_FullMethodName,
+		command201.CommandService_SetChargingProfile_FullMethodName:
 		learn(request, response, s.learnProfile)
-	case command.CommandService_ClearChargingProfile_FullMethodName:
+	case command.CommandService_ClearChargingProfile_FullMethodName,
+		command201.CommandService_ClearChargingProfile_FullMethodName:
 		learn(request, response, s.learnCleared)
 	case command.CommandService_UpdateDynamicSchedule_FullMethodName:
 		learn(request, response, s.learnUpdate)
@@ -64,8 +68,9 @@ func (s *Sessions) NewStream(
 	return s.engine.NewStream(ctx, desc, method, options...)
 }
 
-// learn calls remember with the request and the response in their own types. A
-// caller may hold them in another type of the same message.
+// learn calls remember with the request and the response in the types of OCPP
+// 2.1. A caller may hold them in another type of the same message, and a
+// station of OCPP 2.0.1 gets the ones of its version.
 func learn[
 	Request, Response any,
 	RequestPointer interface {
@@ -87,16 +92,12 @@ func learn[
 	}
 }
 
-// convert copies from, a message of the same kind as target, into target.
+// convert writes from, the same message as target in any type or OCPP version,
+// into target.
 func convert(from any, target proto.Message) bool {
 	message, isMessage := from.(proto.Message)
-	if !isMessage {
-		return false
-	}
 
-	encoded, err := proto.Marshal(message)
-
-	return err == nil && proto.Unmarshal(encoded, target) == nil
+	return isMessage && specjson.Convert(message, target) == nil
 }
 
 // learnProfile keeps an accepted charging profile: the one of a transaction,

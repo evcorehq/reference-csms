@@ -176,11 +176,11 @@ linters:
           - revive
         text: "add-constant: avoid magic numbers"
       # The same goes for the tests of the packages that build messages of
-      # OCPP 2.1.
-      - path: '^(charging|chargingapi|contract|payment|paymentapi|decider/ocpp21|internal/(accounts|specjson))/.*_test\.go$'
+      # OCPP 2.0.1 and 2.1.
+      - path: '^(charging|chargingapi|contract|payment|paymentapi|decider/ocpp(201|21)|internal/(accounts|specjson))/.*_test\.go$'
         linters:
           - exhaustruct_v5
-      - path: '^(charging|chargingapi|contract|payment|paymentapi|decider/ocpp21|internal/(accounts|specjson))/.*_test\.go$'
+      - path: '^(charging|chargingapi|contract|payment|paymentapi|decider/ocpp(201|21)|internal/(accounts|specjson))/.*_test\.go$'
         linters:
           - revive
         text: "add-constant: avoid magic numbers"

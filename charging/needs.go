@@ -123,7 +123,7 @@ func (s *Sessions) Needs(
 	next.ChargingProfile = profile
 
 	running.profile = next
-	s.sendLater(next)
+	s.sendLater(running)
 
 	return needsAccepted
 }

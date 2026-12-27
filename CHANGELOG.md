@@ -10,6 +10,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- `decider/ocpp201.NewServer` takes a `Services` with the parts of the CSMS that
+  give the answers, as the one of OCPP 2.1 does.
 - `contract.Provider` replaces `contract.Offers`, and `decider/ocpp21.Contracts`
   takes a context and returns an error. The requests of an EV for a contract
   certificate (OCPP 2.1, M01 and M02) go to the provider in the new setting
@@ -52,6 +54,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- ISO 15118 for the stations of OCPP 2.0.1: the certificateStatus of a contract
+  certificate (C07), the V2G certificates of the stations (`renewal.V2G201`),
+  the contract certificates for an EV (M01 and M02), the OCSP status of a
+  certificate (M06), and a charging profile for the needs of an EV (K15 to K17).
 - The operator commands send the smart charging messages of OCPP 2.0.1 too:
   ClearChargingProfile, GetChargingProfiles, GetCompositeSchedule and
   SetChargingProfile.
