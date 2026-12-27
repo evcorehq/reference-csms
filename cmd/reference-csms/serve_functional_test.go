@@ -115,7 +115,8 @@ func TestServeStopsOnCancel(t *testing.T) {
 
 	putBlocked(t, &tokens)
 
-	services := new(ocpp21.Services)
+	services201 := new(ocpp201.Services)
+	services21 := new(ocpp21.Services)
 	answers := decider.New(&tokens, new(boot.MemoryStore))
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -133,8 +134,8 @@ func TestServeStopsOnCancel(t *testing.T) {
 			httpService(ctx, "api", apiListener, http.NotFoundHandler()),
 			deciderService(deciderListener, deciders{
 				ocpp16:  ocpp16.NewServer(answers, nil),
-				ocpp201: ocpp201.NewServer(answers, nil, nil),
-				ocpp21:  ocpp21.NewServer(answers, *services),
+				ocpp201: ocpp201.NewServer(answers, *services201),
+				ocpp21:  ocpp21.NewServer(answers, *services21),
 			}),
 		)
 	}()

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
+	types201 "github.com/evcorehq/ocppapi/ocpp201/types"
 	"github.com/evcorehq/ocppapi/ocpp21/command"
 	"github.com/evcorehq/ocppapi/ocpp21/messages"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
@@ -830,5 +832,176 @@ func TestSessions_Concurrent(t *testing.T) {
 		return got != high
 	}) {
 		t.Errorf("limits = %v; want %s for each station", limits, high)
+	}
+}
+
+// engine201 is the engine of a station of OCPP 2.0.1. It keeps the charging
+// profiles, and answers each command with Accepted or Rejected.
+type engine201 struct {
+	engine
+
+	profiles chan *command201.SetChargingProfileRequest
+	refuses  bool
+}
+
+func newEngine201() *engine201 {
+	return &engine201{
+		engine:   *newEngine(),
+		profiles: make(chan *command201.SetChargingProfileRequest, 8),
+		refuses:  false,
+	}
+}
+
+func (e *engine201) Invoke(
+	_ context.Context, _ string, request, response any, _ ...grpc.CallOption,
+) error {
+	switch answer := response.(type) {
+	case *command201.SetChargingProfileResponse:
+		profile, isProfile := request.(*command201.SetChargingProfileRequest)
+		if isProfile {
+			e.profiles <- profile
+		}
+
+		answer.Status = types201.ChargingProfileStatusEnumType_CHARGING_PROFILE_STATUS_ENUM_TYPE_ACCEPTED
+		if e.refuses {
+			answer.Status = types201.ChargingProfileStatusEnumType_CHARGING_PROFILE_STATUS_ENUM_TYPE_REJECTED
+		}
+	case *command201.ClearChargingProfileResponse:
+		answer.Status = types201.ClearChargingProfileStatusEnumType_CLEAR_CHARGING_PROFILE_STATUS_ENUM_TYPE_ACCEPTED
+	default:
+		return errEngine
+	}
+
+	return nil
+}
+
+// A station of OCPP 2.0.1 gets the charging profile for the needs of an EV
+// (K15.FR.07), and gets it again after a schedule above it (K15.FR.13), in the
+// messages of its version.
+func TestEvent201(t *testing.T) {
+	t.Parallel()
+
+	server := newEngine201()
+	sessions := charging.New(server)
+	reports := run(t, sessions)
+
+	wantNeeds(t, sessions, evNeeds201(), needsRejected)
+	sessions.Event201(stationID, event(started, nil))
+	wantNeeds(t, sessions, evNeeds201(), needsAccepted)
+
+	sent := receive(t, server.profiles)
+
+	profile := sent.GetChargingProfile()
+	if sent.GetStationId() != stationID || sent.GetEvseId() != evseID ||
+		profile.GetTransactionId() != transactionID ||
+		len(profile.GetChargingSchedule()) != 1 ||
+		profile.GetChargingSchedule()[0].GetChargingSchedulePeriod()[0].
+			GetLimit() != high {
+		t.Errorf("profile = %v; want a limit of %s W", sent, high)
+	}
+
+	err := receive(t, reports)
+	if err != nil {
+		t.Errorf("report = %v; want no error", err)
+	}
+
+	if !sessions.Schedule(stationID, evSchedule(low)) ||
+		sessions.Schedule(stationID, evSchedule("10001")) {
+		t.Error("only the schedule within the profile is good")
+	}
+
+	if again := receive(t, server.profiles); !proto.Equal(again, sent) {
+		t.Errorf("profile after a schedule above it = %v; want the same",
+			again)
+	}
+
+	sessions.Event201(stationID, event(ended, nil))
+	wantNeeds(t, sessions, evNeeds201(), needsRejected)
+}
+
+// evNeeds201 returns the needs of an EV with ISO 15118-2.
+func evNeeds201() *messages.NotifyEVChargingNeedsRequest {
+	power := high
+	request := new(messages.NotifyEVChargingNeedsRequest)
+	request.EvseId = evseID
+	request.ChargingNeeds = &types.ChargingNeedsType{
+		RequestedEnergyTransfer: types.EnergyTransferModeEnumType_ENERGY_TRANSFER_MODE_ENUM_TYPE_DC,
+		DcChargingParameters: &types.DCChargingParametersType{
+			EvMaxCurrent: "200", EvMaxVoltage: "500", EvMaxPower: &power,
+		},
+	}
+
+	return request
+}
+
+// A profile that the operator sends to a station of OCPP 2.0.1 is the one that
+// the schedule of the EV must fit, until the station clears it.
+func TestLearn_Profile201(t *testing.T) {
+	t.Parallel()
+
+	server := newEngine201()
+	sessions := charging.New(server)
+	commands := command201.NewCommandServiceClient(sessions)
+	transaction, number := transactionID, int32(profileID)
+
+	schedule := new(types201.ChargingScheduleType)
+	schedule.ChargingRateUnit = types201.ChargingRateUnitEnumType_CHARGING_RATE_UNIT_ENUM_TYPE_W
+	schedule.ChargingSchedulePeriod = append(
+		schedule.ChargingSchedulePeriod,
+		&types201.ChargingSchedulePeriodType{Limit: low},
+	)
+
+	sessions.Event201(stationID, event(started, nil))
+
+	_, err := commands.SetChargingProfile(
+		t.Context(), &command201.SetChargingProfileRequest{
+			StationId: stationID, EvseId: evseID,
+			ChargingProfile: &types201.ChargingProfileType{
+				Id:                     profileID,
+				ChargingProfilePurpose: types201.ChargingProfilePurposeEnumType_CHARGING_PROFILE_PURPOSE_ENUM_TYPE_TX_PROFILE,
+				ChargingProfileKind:    types201.ChargingProfileKindEnumType_CHARGING_PROFILE_KIND_ENUM_TYPE_ABSOLUTE,
+				TransactionId:          &transaction,
+				ChargingSchedule: []*types201.ChargingScheduleType{
+					schedule,
+				},
+			},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if sessions.Schedule(stationID, evSchedule(high)) {
+		t.Error("a schedule above the profile of the operator is good")
+	}
+
+	_, err = commands.ClearChargingProfile(
+		t.Context(), &command201.ClearChargingProfileRequest{
+			StationId: stationID, ChargingProfileId: &number,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !sessions.Schedule(stationID, evSchedule(high)) {
+		t.Error("a cleared profile still limits the schedule")
+	}
+}
+
+// Run reports a station of OCPP 2.0.1 that refuses a profile.
+func TestRun_Refused201(t *testing.T) {
+	t.Parallel()
+
+	server := newEngine201()
+	server.refuses = true
+	sessions := charging.New(server)
+	reports := run(t, sessions)
+
+	sessions.Event201(stationID, event(started, nil))
+	wantNeeds(t, sessions, evNeeds201(), needsAccepted)
+
+	if receive(t, reports) == nil {
+		t.Error("a rejected profile is reported as accepted")
 	}
 }

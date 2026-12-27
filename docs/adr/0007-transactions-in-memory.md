@@ -1,11 +1,12 @@
-# 0007. Running transactions of OCPP 2.1 stay in memory
+# 0007. Running transactions stay in memory
 
 - Status: Accepted
 - Date: 2026-12-25
 
 ## Context
 
-Some answers of the CSMS in OCPP 2.1 depend on the running transaction:
+Some answers of the CSMS depend on the running transaction. In OCPP 2.0.1 it is
+only the second one of this list:
 
 - The limit of a transaction goes out once, and only when the station does not
   report a lower one (E16.FR.02 and E16.FR.08).
@@ -22,6 +23,10 @@ profiles, because a CSMS owns them.
 The package `charging` keeps this state in memory. It is also the connection to
 the engine for the other parts of the CSMS, so it sees each charging profile
 that a station accepts, whoever sent it.
+
+The stations of OCPP 2.0.1 and 2.1 share this state. The package works on the
+messages of OCPP 2.1, because they have every field of the ones of OCPP 2.0.1.
+Code for each version would have the same rules twice.
 
 ## Consequences
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
+	messages201 "github.com/evcorehq/ocppapi/ocpp201/messages"
 	"github.com/evcorehq/ocppapi/ocpp21/messages"
 	"github.com/evcorehq/reference-csms/internal/specjson"
 	"google.golang.org/protobuf/proto"
@@ -44,6 +45,42 @@ func TestReadWrite(t *testing.T) {
 		if err != nil || string(got) != payload {
 			t.Errorf("Write = %s, %v; want %s", got, err, payload)
 		}
+	}
+}
+
+// A message of OCPP 2.0.1 has its place in OCPP 2.1, where the type of an
+// idToken is a text. A value that is not in both versions has none.
+func TestConvert(t *testing.T) {
+	t.Parallel()
+
+	const payload = `{"certificate":"PEM","idToken":{"idToken":"A1",` +
+		`"type":"eMAID"}}`
+
+	from := new(messages201.AuthorizeRequest)
+
+	err := specjson.Read([]byte(payload), from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target := new(messages.AuthorizeRequest)
+
+	err = specjson.Convert(from, target)
+	if err != nil || target.GetIdToken().GetType() != "eMAID" ||
+		target.GetCertificate() != "PEM" {
+		t.Errorf("Convert = %v, %v; want %s", target, err, payload)
+	}
+
+	target.GetIdToken().Type = "DirectPayment"
+
+	err = specjson.Convert(target, from)
+	if err == nil {
+		t.Error("Convert of a type that OCPP 2.0.1 does not have = nil")
+	}
+
+	err = specjson.Convert(new(command16.ResetResponse), from)
+	if err == nil {
+		t.Error("Convert of a message without its status = nil")
 	}
 }
 

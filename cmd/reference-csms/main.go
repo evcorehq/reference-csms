@@ -39,15 +39,15 @@
 //	                   Optional, both or neither. PEM files with the
 //	                   certificate and the private key of a test V2G root or
 //	                   sub CA (ISO 15118). It signs the V2G certificates of
-//	                   the stations of OCPP 2.1, and the contract certificates
-//	                   of the EVs must be below it. Without them each one of
-//	                   the two is refused.
+//	                   the stations of OCPP 2.0.1 and 2.1, and the contract
+//	                   certificates of the EVs must be below it. Without them
+//	                   each one of the two is refused.
 //	OCPP_CONTRACT_PROVIDER_URL
 //	                   Optional. The address of a contract certificate
 //	                   provider with the HTTP API of the Hubject Plug&Charge
 //	                   ecosystem. The requests of an EV for a contract
-//	                   certificate go there (OCPP 2.1, M01 and M02). Without
-//	                   it each one gets Failed.
+//	                   certificate go there (OCPP 2.0.1 and 2.1, M01 and M02).
+//	                   Without it each one gets Failed.
 //	OCPP_PUBLIC_URL    Optional. The address where a driver reaches the HTTP
 //	                   API, such as https://csms.example.com. It starts the
 //	                   address of a receipt in OCPP 2.1. Without it a
@@ -232,26 +232,53 @@ func runWith(
 				payments, settings.WebPaymentSecret,
 			),
 		}),
-		deciders{
-			ocpp16:  ocpp16.NewServer(answers, signers.ocpp16),
-			ocpp201: ocpp201.NewServer(answers, costs.ocpp201, signers.ocpp201),
-			ocpp21: ocpp21.NewServer(answers, ocpp21.Services{
-				Costs:        costs.ocpp21,
-				Signer:       signers.ocpp21,
-				V2GSigner:    signers.v2g,
-				V2G20Signer:  signers.v2g20,
-				Sessions:     sessions,
-				Payments:     payments,
-				Certificates: contract.NewChecker(signers.contractRoots),
-				Contracts:    newContracts(settings.ContractProviderURL),
-			}),
-		},
+		newDeciders(answers, parts{
+			costs: costs, signers: signers,
+			sessions: sessions, payments: payments,
+			contracts: newContracts(settings.ContractProviderURL),
+		}),
 	)
 	if err != nil {
 		return err
 	}
 
 	return serve(ctx, logger, services...)
+}
+
+// parts holds what gives the answers next to the tokens and the boot answers.
+type parts struct {
+	costs     costs
+	contracts ocpp21.Contracts
+	sessions  *charging.Sessions
+	payments  *payment.Payments
+	signers   signers
+}
+
+// newDeciders returns the Decider service of each OCPP version.
+func newDeciders(answers *decider.Decider, from parts) deciders {
+	certificates := contract.NewChecker(from.signers.contractRoots)
+
+	return deciders{
+		ocpp16: ocpp16.NewServer(answers, from.signers.ocpp16),
+		ocpp201: ocpp201.NewServer(answers, ocpp201.Services{
+			Costs:        from.costs.ocpp201,
+			Signer:       from.signers.ocpp201,
+			V2GSigner:    from.signers.v2g201,
+			Sessions:     from.sessions,
+			Certificates: certificates,
+			Contracts:    from.contracts,
+		}),
+		ocpp21: ocpp21.NewServer(answers, ocpp21.Services{
+			Costs:        from.costs.ocpp21,
+			Signer:       from.signers.ocpp21,
+			V2GSigner:    from.signers.v2g,
+			V2G20Signer:  from.signers.v2g20,
+			Sessions:     from.sessions,
+			Payments:     from.payments,
+			Certificates: certificates,
+			Contracts:    from.contracts,
+		}),
+	}
 }
 
 // costs holds what gives the total cost of the transactions of each OCPP
@@ -331,7 +358,9 @@ type signers struct {
 	ocpp16  ocpp16.Signer
 	ocpp201 ocpp201.Signer
 	ocpp21  ocpp21.Signer
-	// v2g is for the V2G certificates of OCPP 2.1.
+	// v2g201 is for the V2G certificates of OCPP 2.0.1.
+	v2g201 ocpp201.Signer
+	// v2g is for the ones of OCPP 2.1.
 	v2g ocpp21.Signer
 	// v2g20 is for the ones of ISO 15118-20.
 	v2g20 ocpp21.Signer
@@ -350,6 +379,7 @@ func startSigners(
 	//nolint:exhaustruct_v5 // each one is nil until its authority is set
 	built := signers{}
 	renewers := []*renewal.Renewer{}
+	commands201 := command201.NewCommandServiceClient(engine)
 	commands21 := command21.NewCommandServiceClient(engine)
 
 	if settings.StationCACertFile != "" {
@@ -363,8 +393,9 @@ func startSigners(
 		stations := admin.NewAdministrationServiceClient(engine)
 		renewer16 := renewal.New(authority, stations,
 			renewal.OCPP16(command16.NewCommandServiceClient(engine)))
-		renewer201 := renewal.New(authority, stations,
-			renewal.OCPP201(command201.NewCommandServiceClient(engine)))
+		renewer201 := renewal.New(
+			authority, stations, renewal.OCPP201(commands201),
+		)
 		renewer21 := renewal.New(
 			authority, stations, renewal.OCPP21(commands21),
 		)
@@ -383,16 +414,18 @@ func startSigners(
 			return signers{}, nil, err //nolint:wrapcheck // it names the file
 		}
 
+		renewer201 := renewal.NewV2G(authority, renewal.V2G201(commands201))
 		renewer := renewal.NewV2G(authority, renewal.V2G21(commands21))
 		renewer20 := renewal.NewV2G(
 			authority, renewal.V2G20For21(commands21),
 		)
 
+		built.v2g201 = renewer201
 		built.v2g = renewer
 		built.v2g20 = renewer20
 		built.contractRoots = authority.Roots()
 
-		renewers = append(renewers, renewer, renewer20)
+		renewers = append(renewers, renewer201, renewer, renewer20)
 	}
 
 	return built, runRenewers(ctx, logger, renewers), nil

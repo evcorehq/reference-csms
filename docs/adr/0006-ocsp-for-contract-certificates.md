@@ -8,8 +8,8 @@
 With Plug & Charge a driver authorizes with the contract certificate in the EV
 (ISO 15118). The station sends its hash data, or the whole chain, in the
 AuthorizeRequest. The CSMS checks with OCSP whether the certificate is valid
-(OCPP 2.1, C07.FR.05). A station also asks the CSMS for the OCSP response of
-its own certificate, in DER and base64 (M06.FR.03 and M06.FR.09).
+(OCPP 2.0.1 and 2.1, C07.FR.05). A station also asks the CSMS for the OCSP
+response of its own certificate, in DER and base64 (M06.FR.03 and M06.FR.09).
 
 OCSP is a binary protocol (RFC 6960, in ASN.1). The standard library of Go has
 no OCSP.
@@ -23,8 +23,8 @@ it, and the module was in the build already, through gRPC and pgx.
   or the hash data names.
 - The roots that it trusts are the V2G Certificate Authority of the settings.
   Without one no contract certificate is valid.
-- The contracts that an EV can install (M01) are a fixed test answer. A real
-  CSMS passes the request to a contract certificate pool.
+- The request of an EV for a contract (M01 and M02) goes to the contract
+  certificate provider of the settings. Without one the answer is Failed.
 
 ## Consequences
 
