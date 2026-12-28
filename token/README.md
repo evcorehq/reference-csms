@@ -46,6 +46,10 @@ token: invalid status: "ConcurrentTx"
 | [`MemoryStore`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#MemoryStore) | MemoryStore is a Store that keeps the tokens in memory. |
 | [`Status`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#Status) | Status is the authorization status the operator gives a token. |
 | [`NewStatus`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#NewStatus) | NewStatus returns text as a Status. |
+| [`StatusAccepted`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#StatusAccepted) | StatusAccepted: the identifier is allowed for charging. |
+| [`StatusBlocked`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#StatusBlocked) | StatusBlocked: the identifier has been blocked. |
+| [`StatusExpired`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#StatusExpired) | StatusExpired: the identifier has expired. |
+| [`StatusInvalid`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#StatusInvalid) | StatusInvalid: the identifier is unknown or not valid. |
 | [`Store`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#Store) | Store keeps the token table. |
 | [`Token`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#Token) | Token is one row of the token table. |
 | [`MaxIDLength`](https://pkg.go.dev/github.com/evcorehq/reference-csms/token#MaxIDLength) | MaxIDLength is the longest ID the token table accepts, in characters. |
@@ -60,7 +64,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ref
 This package is part of [`reference-csms`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [ID]: https://pkg.go.dev/github.com/evcorehq/reference-csms/token#ID
 [MemoryStore]: https://pkg.go.dev/github.com/evcorehq/reference-csms/token#MemoryStore

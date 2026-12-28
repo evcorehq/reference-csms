@@ -38,16 +38,48 @@ such as a test rig or the host of a demo.
 The operator holds a station: it gets Pending when it boots.
 
 ```go
-var answers boot.MemoryStore
+package main
 
-ctx := context.Background()
+import (
+    "context"
+    "fmt"
+    "net/http"
+    "net/http/httptest"
+    "strings"
 
-fmt.Println(call(ctx, &answers, http.MethodGet, ""))
-fmt.Println(call(ctx, &answers, http.MethodPut,
-    `{"status":"Pending","interval":5}`))
+    "github.com/evcorehq/reference-csms/boot"
+    "github.com/evcorehq/reference-csms/bootapi"
+)
 
-answer, _ := answers.Get(ctx, "CS 1")
-fmt.Println(answer.Status, answer.Interval)
+const path = "/stations/CS%201/boot-notification"
+
+// call sends one request to an API on answers.
+func call(
+    ctx context.Context, answers boot.Store, method, body string,
+) (int, string) {
+    recorder := httptest.NewRecorder()
+
+    bootapi.NewHandler(answers).ServeHTTP(
+        recorder, httptest.NewRequestWithContext(
+            ctx, method, path, strings.NewReader(body),
+        ),
+    )
+
+    return recorder.Code, strings.TrimSpace(recorder.Body.String())
+}
+
+func main() {
+    var answers boot.MemoryStore
+
+    ctx := context.Background()
+
+    fmt.Println(call(ctx, &answers, http.MethodGet, ""))
+    fmt.Println(call(ctx, &answers, http.MethodPut,
+        `{"status":"Pending","interval":5}`))
+
+    answer, _ := answers.Get(ctx, "CS 1")
+    fmt.Println(answer.Status, answer.Interval)
+}
 ```
 
 Output:
@@ -70,4 +102,4 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ref
 This package is part of [`reference-csms`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._

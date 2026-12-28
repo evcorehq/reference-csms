@@ -85,4 +85,4 @@ progress up to 10 seconds to finish.
 This package is part of [`reference-csms`](../../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
