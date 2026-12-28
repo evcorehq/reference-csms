@@ -8,6 +8,10 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.1.0] - 2026-12-28
+
+The first release. The API can change in any version before v1.0.0.
+
 ### ⚠ BREAKING CHANGES
 
 - `decider/ocpp201.NewServer` takes a `Services` with the parts of the CSMS that
@@ -197,6 +201,7 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- Use ocppapi v0.4.0 and testkit v0.1.0.
 - CI and the Weekly workflow run the tests on the latest stable Go only. The
   other CI jobs still compile the module with the minimum version in `go.mod`.
 - CI runs the short checks in one job. The Weekly workflow runs on Sundays and on
