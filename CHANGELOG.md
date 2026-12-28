@@ -172,8 +172,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Documentation
 
-- Each package has a README with its overview, an example and an index.
-  `make readmes` writes them from the Go doc comments, and CI checks them.
+- Each package has a README with its overview, its examples if it has any, and an
+  index. `make readmes` writes them from the Go doc comments, and CI checks
+  them.
 - New examples for `chargingapi` and `paymentapi`, and a "Getting started"
   section for `postgres`. Package `postgres/gen` has a package comment.
 - ADR 0003: the terminal UI is a second program, `cmd/reference-csms-tui`,
