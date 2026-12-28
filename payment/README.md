@@ -43,6 +43,11 @@ false
 | [`Payments`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Payments) | Payments holds the payments. |
 | [`New`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#New) | New returns a Payments that starts the transactions through engine, a connection to the APIs of the engine, and gives their limits to limits. |
 | [`Status`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Status) | Status is the state of a payment. |
+| [`Authorized`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Authorized) |  |
+| [`Settled`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Settled) | Settled: the cost of the transaction is paid. |
+| [`Canceled`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Canceled) | Canceled: the reserved amount is free again, with no cost. |
+| [`Rejected`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Rejected) | Rejected: the payment service provider refused the settlement. |
+| [`Failed`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Failed) | Failed: the settlement failed. |
 | [`TOTPValidity`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#TOTPValidity) | TOTPValidity is how long a password is new: the Variable ValidityTime. |
 | [`TOTPLength`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#TOTPLength) | TOTPLength is the number of characters: the Variable Length. |
 | [`DirectPayment`](https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#DirectPayment) | DirectPayment is the type of an idToken that is the reference of a payment. |
@@ -52,7 +57,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ref
 This package is part of [`reference-csms`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [IsVATNumber]: https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#IsVATNumber
 [Payments]: https://pkg.go.dev/github.com/evcorehq/reference-csms/payment#Payments

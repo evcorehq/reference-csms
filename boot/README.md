@@ -57,6 +57,9 @@ Accepted 60
 | [`NewAnswer`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#NewAnswer) | NewAnswer returns the Answer with status and interval, or an error that wraps ErrInvalidStatus or ErrInvalidInterval. |
 | [`MemoryStore`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#MemoryStore) | MemoryStore is a Store that keeps the answers in memory. |
 | [`Status`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#Status) | Status is the registration status of a station. |
+| [`StatusAccepted`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#StatusAccepted) | StatusAccepted: the CSMS accepts the station. |
+| [`StatusPending`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#StatusPending) | StatusPending: the CSMS is not ready to accept the station. |
+| [`StatusRejected`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#StatusRejected) | StatusRejected: the CSMS does not accept the station. |
 | [`Store`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#Store) | Store keeps the answers. |
 | [`ErrInvalidStatus`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#ErrInvalidStatus) | ErrInvalidStatus is returned for a Status that no spec defines. |
 | [`ErrInvalidInterval`](https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#ErrInvalidInterval) | ErrInvalidInterval is returned for a negative interval. |
@@ -65,6 +68,6 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ref
 This package is part of [`reference-csms`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Default]: https://pkg.go.dev/github.com/evcorehq/reference-csms/boot#Default

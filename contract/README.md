@@ -74,7 +74,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ref
 This package is part of [`reference-csms`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Checker]: https://pkg.go.dev/github.com/evcorehq/reference-csms/contract#Checker
 [Provider]: https://pkg.go.dev/github.com/evcorehq/reference-csms/contract#Provider
