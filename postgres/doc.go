@@ -11,6 +11,20 @@
 // [TokenStore] is the [token.Store] on the table reference_csms.token, and
 // [BootStore] is the [boot.Store] on the table reference_csms.boot_answer.
 //
+// # Getting started
+//
+// Open the database with the pgx driver, run the migrations, and give the
+// stores to the packages that need them:
+//
+//	database, err := sql.Open("pgx", os.Getenv("OCPP_DATABASE_URL"))
+//	// ...
+//	err = postgres.Migrate(ctx, database)
+//	// ...
+//	tokens := postgres.NewTokenStore(database)
+//	answers := postgres.NewBootStore(database)
+//
+// # The SQL
+//
 // All SQL is written by hand: the queries in the queries directory, the
 // schema in the migrations directory. sqlc generates the Go code of package
 // github.com/evcorehq/reference-csms/postgres/gen from them.
