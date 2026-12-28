@@ -8,6 +8,10 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- The README points to `tcsms`, which replaces this repository.
+
 ## [v0.1.0] - 2026-12-28
 
 The first release. The API can change in any version before v1.0.0.
