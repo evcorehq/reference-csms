@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
@@ -201,12 +202,15 @@ func TestMessageFields(t *testing.T) {
 	sampled[0].Phase = types.Phase_PHASE_L1
 	sampled[0].Location = types.Location_LOCATION_OUTLET
 
+	// The message has its time in UTC in every time zone of the user.
+	sent := testNow().Add(-time.Minute).UTC().Format(time.RFC3339)
+
 	got := messageFields(phase.GetMeterValues().ProtoReflect(), 0)
 	want := []field{
 		{0, "connectorId", "1", false},
 		{0, "transactionId", "7", false},
 		{0, "meterValue", "", false},
-		{1, "timestamp", "2026-12-24T22:58:47Z", false},
+		{1, "timestamp", sent, false},
 		{
 			1, "sampledValue", "3.7 kW Power.Active.Import L1 Outlet", false,
 		},

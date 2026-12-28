@@ -173,6 +173,8 @@ The first release. The API can change in any version before v1.0.0.
   `TxCtrlr.SupportedLimits` (E16.FR.12): from the operator, a prepaid card and a
   payment. Read that variable with GetVariables first. `PUT
   /stations/{id}/transaction-limit` answers 409 for another limit.
+- The tests of the terminal program pass in every time zone. Three of them
+  passed in UTC only.
 
 ### Documentation
 
