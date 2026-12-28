@@ -5,6 +5,10 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/evcorehq/reference-csms?logo=go)](#requirements)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+> **This repository moved to [`tcsms`](https://github.com/evcorehq/tcsms) and is
+> archived.** The new repository has the whole history. Change your imports to
+> `github.com/evcorehq/tcsms`.
+
 `reference-csms` is a small CSMS on top of the evcore OCPP engine: a
 Decider with a token table, a token API and operator commands, for OCPP 1.6,
 OCPP 2.0.1 and OCPP 2.1.
