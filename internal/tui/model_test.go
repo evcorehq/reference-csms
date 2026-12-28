@@ -18,9 +18,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// testNow is the time on the clock of the tests.
+// testNow is the time on the clock of the tests. It is a local time, because
+// the screens show the local time.
 func testNow() time.Time {
-	return time.Date(2026, time.December, 24, 22, 59, 47, 0, time.UTC)
+	//nolint:gosmopolitan // the screens show the local time
+	return time.Date(2026, time.December, 24, 22, 59, 47, 0, time.Local)
 }
 
 // styling matches the sequences that set colors.
