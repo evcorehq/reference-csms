@@ -200,8 +200,7 @@ with the section names of Conventional Changelog. The project follows
   AGENTS.md and the license files.
 - Restore the Dependency Review workflow: it checks the dependencies a pull
   request adds or changes, now that the dependency graph is on.
-- Dependabot also checks the base images in the `Dockerfile` every Monday at
-  12:00 UTC.
+- Dependabot also checks the base images in the `Dockerfile`.
 - Adopt the testing policy in [docs/testing.md](docs/testing.md): each test
   file has one level (unit, functional or integration) set by its name and
   build constraint. The PostgreSQL tests become integration tests on
@@ -216,3 +215,6 @@ with the section names of Conventional Changelog. The project follows
 - `scripts/annotate-go-diagnostics.sh` also works with bash 3.2, the version of
   macOS. Its tests failed there, so `scripts/release.sh` stopped before the tag.
   ([#36](https://github.com/evcorehq/reference-csms/pull/36))
+- Dependabot looks for new versions on the first day of every other month, at
+  00:00 UTC, and no longer every Monday.
+  ([#42](https://github.com/evcorehq/reference-csms/pull/42))
