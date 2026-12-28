@@ -199,6 +199,9 @@ with the section names of Conventional Changelog. The project follows
 
 - CI and the Weekly workflow run the tests on the latest stable Go only. The
   other CI jobs still compile the module with the minimum version in `go.mod`.
+- CI runs the short checks in one job. The Weekly workflow runs on Sundays and on
+  `release/` branches, not on each merge to `main`. The Dependency Review
+  workflow is removed; `govulncheck` still checks each pull request.
 - Add bats tests of the release scripts (`scripts/*.bats`, from the shared
   template), the `make test-scripts` target and the CI job "Script tests",
   which the required checks now include.
