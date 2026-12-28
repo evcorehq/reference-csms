@@ -8,9 +8,9 @@ Only this module can import this package.
 
 Package accounts reads the account of a token for the messages of OCPP 2.1.
 
-The token API stores the tariff and the energy transfers of a driver as the JSON
-of the spec. [Read] checks them and returns the types of ocppapi, which the
-Decider sends in its AuthorizeResponse.
+The token API stores the tariff of a driver as the JSON of the spec, and the
+energy transfers as a list with commas. [Read] checks them and returns the types
+of ocppapi, which the Decider sends in its AuthorizeResponse.
 
 ## Reference
 
