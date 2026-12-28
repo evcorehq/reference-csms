@@ -33,7 +33,7 @@ piece. That proves that the API is enough to build a CSMS on the engine.
 
 | It does | It never does |
 | --- | --- |
-| Keep the token table in PostgreSQL 19 | Speak OCPP-J or hold a station socket: that is [`ocpp-gateway`](https://github.com/evcorehq/ocpp-gateway) |
+| Keep the token table in PostgreSQL 19 | Speak OCPP-J or hold a station socket: that is [`ocppgateway`](https://github.com/evcorehq/ocppgateway) |
 | Answer the Decider calls of the engine: may this idTag or idToken charge | Store stations, their credentials or their protocol state: that is the engine, [`ocpp`](https://github.com/evcorehq/ocpp) |
 | Offer a token API to add, change, list and remove tokens | Apply an OCPP rule: each rule lives in the types, messages or OCPP-J library of its version |
 | Send operator commands to stations through the engine's Command API | Carry code that exists only for tests: test control lives in [`ocpp-conformance`](https://github.com/evcorehq/ocpp-conformance) |
